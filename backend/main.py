@@ -1424,18 +1424,24 @@ async def get_clipboard(profile_id: str):
     # Chrome's native copy (via VNC Ctrl+C) doesn't write to X11 clipboard
     # and doesn't fire DOM events, so we read the visible selection instead.
     # The init script also captures copy events when they do fire.
-    # Check all pages — user may have copied in any tab
+    # Check all pages and return the most recent copy: the user may copy in any
+    # tab, and an older tab keeps its last copy.
+    latest_text, latest_at = "", -1
     try:
         for page in running.context.pages:
             try:
-                text = await page.evaluate("window.__clipboardText || ''")
-                if text:
-                    return {"text": text[:_CLIPBOARD_MAX_READ]}
+                text, copied_at = await page.evaluate(
+                    "[window.__clipboardText || '', window.__clipboardAt || 0]"
+                )
             except Exception as exc:
                 logger.debug("Clipboard read failed on page: %s", exc)
                 continue
+            if text and copied_at > latest_at:
+                latest_text, latest_at = text, copied_at
     except Exception as exc:
         logger.debug("Playwright clipboard read failed: %s", exc)
+    if latest_text:
+        return {"text": latest_text[:_CLIPBOARD_MAX_READ]}
 
     # Fallback: xclip for non-Chrome clipboard owners
     import os

@@ -430,7 +430,7 @@ def test_get_clipboard_from_page(app_client: TestClient):
 
     # Mock page with clipboard text
     mock_page = AsyncMock()
-    mock_page.evaluate = AsyncMock(return_value="copied text")
+    mock_page.evaluate = AsyncMock(return_value=["copied text", 1])
 
     mock_context = MagicMock()
     mock_context.pages = [mock_page]
@@ -444,6 +444,33 @@ def test_get_clipboard_from_page(app_client: TestClient):
     resp = app_client.get(f"/api/profiles/{pid}/clipboard")
     assert resp.status_code == 200
     assert resp.json()["text"] == "copied text"
+
+    # Cleanup
+    main.browser_mgr.running.pop(pid, None)
+
+
+def test_get_clipboard_returns_latest_copy_across_tabs(app_client: TestClient):
+    """A copy in a later tab wins over an older copy still held by the first tab."""
+    create = app_client.post("/api/profiles", json={"name": "ClipTabs"})
+    pid = create.json()["id"]
+
+    first_tab = AsyncMock()
+    first_tab.evaluate = AsyncMock(return_value=["old copy", 100])
+    second_tab = AsyncMock()
+    second_tab.evaluate = AsyncMock(return_value=["new copy", 200])
+
+    mock_context = MagicMock()
+    mock_context.pages = [first_tab, second_tab]
+
+    mock_running = MagicMock(spec=RunningProfile)
+    mock_running.display = 100
+    mock_running.cdp_port = 5100
+    mock_running.context = mock_context
+    main.browser_mgr.running[pid] = mock_running
+
+    resp = app_client.get(f"/api/profiles/{pid}/clipboard")
+    assert resp.status_code == 200
+    assert resp.json()["text"] == "new copy"
 
     # Cleanup
     main.browser_mgr.running.pop(pid, None)
