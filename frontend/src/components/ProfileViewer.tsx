@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ClipboardCopy, Loader2, Maximize2, Minimize2, X } from "lucide-react";
 import { api } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
 import { ProfileFilesButton, useProfileFiles } from "./ProfileFiles";
 
@@ -191,7 +192,7 @@ export function ProfileViewer({
       const text = e.detail?.text;
       console.log("[clipboard] VNC→Host event fired, text:", text?.substring(0, 50), "len:", text?.length);
       if (text) {
-        navigator.clipboard.writeText(text).then(() => {
+        copyText(text).then(() => {
           console.log("[clipboard] writeText success");
         }).catch((err) => {
           console.warn("[clipboard] writeText failed:", err);
@@ -222,7 +223,7 @@ export function ProfileViewer({
         if (text && text !== lastText) {
           lastText = text;
           console.log("[clipboard] poll: new VNC clipboard:", text.substring(0, 50), "len:", text.length);
-          await navigator.clipboard.writeText(text).catch((err) =>
+          await copyText(text).catch((err) =>
             console.warn("[clipboard] poll writeText failed:", err)
           );
         }

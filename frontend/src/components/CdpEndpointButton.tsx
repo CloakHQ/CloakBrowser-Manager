@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Code2 } from "lucide-react";
+import { copyText } from "../lib/clipboard";
 
 interface CdpEndpointButtonProps {
   cdpUrl: string | null;
@@ -12,7 +13,7 @@ export function CdpEndpointButton({ cdpUrl }: CdpEndpointButtonProps) {
 
   const copyEndpoint = () => {
     const endpoint = `${window.location.protocol}//${window.location.host}${cdpUrl}`;
-    navigator.clipboard?.writeText(endpoint).then(() => {
+    copyText(endpoint).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }).catch((error) => console.warn("[cdp] copy failed:", error));

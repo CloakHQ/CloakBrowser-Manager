@@ -34,4 +34,23 @@ describe("NativeWindowStatus", () => {
       );
     });
   });
+
+  it("copies the Manager CDP endpoint over plain HTTP", async () => {
+    // Outside a secure context (HTTP on a LAN address) navigator.clipboard is undefined.
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+
+    render(
+      <NativeWindowStatus
+        profileName="Work"
+        cdpUrl="/api/profiles/profile-1/cdp"
+      />,
+    );
+    fireEvent.click(screen.getByTitle("Copy CDP endpoint URL"));
+
+    await waitFor(() => expect(screen.getByTitle("Copied!")).toBeTruthy());
+    expect(execCommand).toHaveBeenCalledWith("copy");
+    Reflect.deleteProperty(document, "execCommand");
+  });
 });

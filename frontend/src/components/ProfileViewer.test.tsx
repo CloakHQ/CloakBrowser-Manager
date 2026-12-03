@@ -35,13 +35,13 @@ vi.mock("./ProfileFiles", () => ({
   }),
 }));
 
-function renderViewer() {
+function renderViewer(clipboardSync = false) {
   return render(
     <ProfileViewer
       profileId="profile-1"
       profileName="Work"
       cdpUrl={null}
-      clipboardSync={false}
+      clipboardSync={clipboardSync}
       onClipboardSyncChange={vi.fn().mockResolvedValue(undefined)}
       onDisconnect={vi.fn()}
     />,
@@ -76,5 +76,21 @@ describe("ProfileViewer noVNC integration", () => {
     await waitFor(() => expect(created).toHaveBeenCalledOnce());
     view.unmount();
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("test_copies_browser_clipboard_to_host_over_plain_http", async () => {
+    // Outside a secure context (HTTP on a LAN address) navigator.clipboard is undefined.
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+
+    renderViewer(true);
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    const rfb = created.mock.calls[0][0];
+    act(() => rfb.dispatchEvent(new Event("connect")));
+    act(() => rfb.dispatchEvent(new CustomEvent("clipboard", { detail: { text: "copied in VNC" } })));
+
+    await waitFor(() => expect(execCommand).toHaveBeenCalledWith("copy"));
+    Reflect.deleteProperty(document, "execCommand");
   });
 });
