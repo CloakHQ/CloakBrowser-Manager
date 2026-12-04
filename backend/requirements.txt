@@ -9,4 +9,4 @@ httpx>=0.28.1
 # Windows). app_entry.py falls back to the default browser if absent.
 pywebview>=6.2.1
 # The macOS build reinstalls this as the universal2 wheel (see build_macos.sh 2a).
-cryptography>=44,<49
+cryptography>=50.0.2,<51

@@ -37,7 +37,7 @@ cloakbrowser==0.7.3
     # via -r backend/requirements.txt
 clr-loader==0.3.1 ; sys_platform == 'win32'
     # via pythonnet
-cryptography==48.0.1
+cryptography==50.0.2
     # via
     #   -r backend/requirements.txt
     #   cloakbrowser
