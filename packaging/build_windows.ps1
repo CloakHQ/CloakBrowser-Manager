@@ -37,7 +37,10 @@ Write-Host "[build] CloakBrowser Manager $Version (Windows)"
 # 1. Frontend.
 Write-Host "[build] frontend"
 Push-Location (Join-Path $Root "frontend")
-npm ci
+npm ci --ignore-scripts
+if ($LASTEXITCODE -ne 0) { throw "[error] npm ci failed" }
+npm audit signatures
+if ($LASTEXITCODE -ne 0) { throw "[error] npm package signature check failed" }
 npm run build
 Pop-Location
 
@@ -48,10 +51,11 @@ if (-not (Test-Path $VenvPy)) {
   python -m venv $BuildVenv
 }
 & $VenvPy -m pip install --disable-pip-version-check -q `
-  -r (Join-Path $Root "packaging\requirements-build.txt")
+  --only-binary :all: -r (Join-Path $Root "packaging\requirements-build-lock.txt")
 if ($LASTEXITCODE -ne 0) { throw "[error] Bootstrap tooling installation failed" }
 & $VenvPy -m pip install --disable-pip-version-check -q `
-  -r (Join-Path $Root "backend\requirements.txt")
+  --only-binary :all: --no-binary proxy-tools --no-build-isolation -r (Join-Path $Root "backend\requirements-lock.txt")
+if ($LASTEXITCODE -ne 0) { throw "[error] Runtime dependency installation failed" }
 
 # 3. Freeze.
 Write-Host "[build] pyinstaller"

@@ -92,17 +92,18 @@ def test_bootstrap_failure_is_not_cached(setup_environment, monkeypatch):
     "packaging/build_windows.ps1",
 ])
 def test_install_paths_share_tooling_requirements(path):
+    # Builds install the pinned locks (run.py installs the ranges above).
     source = (launcher.ROOT / path).read_text()
-    assert "requirements-build.txt" in source
+    assert "requirements-build-lock.txt" in source
     if path == ".github/workflows/ci.yml":
         source = source[source.index("- run:"):]
-    runtime = "backend\\requirements.txt" if path == "packaging/build_windows.ps1" else "backend/requirements.txt"
-    assert source.index("requirements-build.txt") < source.index(runtime)
+    runtime = "backend\\requirements-lock.txt" if path == "packaging/build_windows.ps1" else "backend/requirements-lock.txt"
+    assert source.index("requirements-build-lock.txt") < source.index(runtime)
 
 
 @pytest.mark.parametrize("path", ["packaging/build_macos.sh", "packaging/build_windows.ps1"])
 def test_installer_scripts_install_shared_tooling_once(path):
-    assert (launcher.ROOT / path).read_text().count("requirements-build.txt") == 1
+    assert (launcher.ROOT / path).read_text().count("requirements-build-lock.txt") == 1
 
 
 def test_tooling_uses_one_requirements_file():
