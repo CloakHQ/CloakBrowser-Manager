@@ -149,3 +149,68 @@ def test_auth_status_always_accessible(client_auth: TestClient):
     """GET /api/auth/status must work without auth (frontend bootstrap)."""
     resp = client_auth.get("/api/auth/status")
     assert resp.status_code == 200
+
+
+# ── SPA route must not read files outside FRONTEND_DIR ───────────────────────
+
+
+@pytest.fixture()
+def spa_root(tmp_path, monkeypatch):
+    """A fake FRONTEND_DIR plus a secret file next to it, outside the web root."""
+    from backend import main
+
+    root = tmp_path / "dist"
+    (root / "assets").mkdir(parents=True)
+    (root / "index.html").write_text("INDEX")
+    (root / "assets" / "app.js").write_text("APP")
+    secret = tmp_path / "secret.txt"
+    secret.write_text("SECRET")
+    monkeypatch.setattr(main, "FRONTEND_DIR", root)
+    return root, secret
+
+
+def test_spa_file_serves_real_file(spa_root):
+    from backend import main
+
+    root, _ = spa_root
+    assert main._spa_file("assets/app.js") == (root / "assets" / "app.js").resolve()
+    assert main._spa_file("").name == "index.html"
+    assert main._spa_file("some/client/route").name == "index.html"
+
+
+@pytest.mark.parametrize("path", ["../secret.txt", "assets/../../secret.txt", "..\\secret.txt"])
+def test_spa_file_blocks_traversal(spa_root, path):
+    from backend import main
+
+    assert main._spa_file(path).name == "index.html"
+
+
+def test_spa_file_blocks_absolute_path(spa_root):
+    from backend import main
+
+    _, secret = spa_root
+    assert main._spa_file(str(secret)).name == "index.html"
+
+
+def test_spa_file_blocks_symlink_out(spa_root):
+    from backend import main
+
+    root, secret = spa_root
+    try:
+        (root / "link.txt").symlink_to(secret)
+    except OSError:
+        pytest.skip("symlinks not permitted here")
+    assert main._spa_file("link.txt").name == "index.html"
+
+
+def test_spa_route_traversal_without_token(client_auth: TestClient, spa_root):
+    """With AUTH_TOKEN set, a tokenless traversal request must not get the file.
+
+    Encoded dots: the test client would normalize a literal `/../` away before sending.
+    """
+    from backend import main
+
+    if not any(getattr(r, "path", "") == "/{full_path:path}" for r in main.app.routes):
+        pytest.skip("frontend/dist not built, SPA route not registered")
+    resp = client_auth.get("/%2e%2e/secret.txt")
+    assert "SECRET" not in resp.text

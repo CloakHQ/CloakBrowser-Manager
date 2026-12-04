@@ -1899,6 +1899,21 @@ async def cdp_page_proxy(websocket: WebSocket, profile_id: str, path: str):
 
 # ── Static Frontend ───────────────────────────────────────────────────────────
 
+
+def _spa_file(full_path: str) -> Path:
+    """File to serve for an SPA path: a real file inside FRONTEND_DIR, else index.html.
+
+    The SPA route is public even with AUTH_TOKEN set (the login page lives in it), so
+    the resolved path must stay inside FRONTEND_DIR: `..`, absolute paths and symlinks
+    out of it would otherwise read any file the Manager can.
+    """
+    root = FRONTEND_DIR.resolve()
+    file_path = (root / full_path).resolve()
+    if full_path and file_path.is_relative_to(root) and file_path.is_file():
+        return file_path
+    return root / "index.html"
+
+
 # Serve React build. Must be AFTER API routes so /api/* isn't caught by the SPA.
 if FRONTEND_DIR.exists():
     app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
@@ -1908,7 +1923,4 @@ if FRONTEND_DIR.exists():
         """Serve React SPA — all non-API routes return index.html."""
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not found")
-        file_path = FRONTEND_DIR / full_path
-        if full_path and file_path.exists() and file_path.is_file():
-            return FileResponse(file_path)
-        return FileResponse(FRONTEND_DIR / "index.html")
+        return FileResponse(_spa_file(full_path))

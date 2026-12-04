@@ -304,6 +304,8 @@ to make room.
 
 ## Remote Access
 
+> **Warning**: The Manager is an internal tool: anyone who can reach it controls your browsers. Never expose it to the internet. Use it on localhost, or reach it through an SSH tunnel or VPN. `AUTH_TOKEN` is an extra layer, not a reason to make it public.
+
 The container binds to localhost only. To access from a remote server:
 
 ```bash
@@ -314,7 +316,7 @@ Then open `http://localhost:8080`.
 
 ## Authentication
 
-By default, there is no authentication (ideal for local use). To protect the web UI and API when hosting on a network, set the `AUTH_TOKEN` environment variable:
+By default, there is no authentication (ideal for local use). To add a login to the web UI and API, for example on a shared machine or a private network, set the `AUTH_TOKEN` environment variable:
 
 ```bash
 docker run -p 127.0.0.1:8080:8080 -v cloakprofiles:/data -e AUTH_TOKEN=your-secret-token cloakhq/cloakbrowser-manager
@@ -334,7 +336,7 @@ When `AUTH_TOKEN` is set:
 - VNC WebSocket connections are authenticated via the login cookie.
 - The `/api/health` endpoint remains unauthenticated (for Docker healthcheck); it exposes no system details. The `/api/status` endpoint (running counts, version) now requires authentication.
 
-> **Note**: The auth token is transmitted in cleartext over HTTP. If you expose the Manager to the internet, put it behind a reverse proxy with HTTPS (Caddy, nginx, Traefik).
+> **Note**: The auth token is transmitted in cleartext over HTTP. Reach a remote Manager through an SSH tunnel or VPN, never by opening its port to the internet (see [Remote Access](#remote-access)).
 
 ## Runtime UI configuration
 
