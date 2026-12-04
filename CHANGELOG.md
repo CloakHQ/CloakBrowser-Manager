@@ -4,12 +4,21 @@ All notable changes to CloakBrowser Manager are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 ### Security
 - **The Manager now only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`.** Other host names get a 400. If you open the Manager by a LAN IP, a hostname, a reverse proxy, or from another container, set `ALLOWED_HOSTS` to those names (comma-separated). See [Remote Access](README.md#remote-access).
 - **The frontend route only serves files from the built frontend.**
 - **README: the Manager is an internal tool.** Never expose it to the internet. Reach a remote Manager through an SSH tunnel or VPN.
+
+### Changed
+- **Docker profiles are sized by the browser window, not a fixed viewport.** The window opens maximized to the profile's screen size, and the page follows the window, including manual resizes.
+- **The Docker image and desktop installers install exact, tested Python package versions.** Updated frontend dependencies.
+- **README: how to mount Windows fonts in Docker so they survive updates.**
+
+### Fixed
+- **Copying the CDP URL and copying text in the remote browser now work over plain HTTP.** Opened by a LAN address, the copy button did nothing and remote copies failed with "Cannot read properties of undefined (reading 'writeText')". Thanks to [mertkayacs](https://github.com/mertkayacs) (#75).
+- **The clipboard returns the most recent copy across all tabs.** Before, a copy in one tab hid every later copy made in other tabs. Thanks to [mertkayacs](https://github.com/mertkayacs) (#76).
 
 ## [0.2.2] - 2026-11-20
 

@@ -380,6 +380,8 @@ Contributions are welcome. Please [open an issue](https://github.com/CloakHQ/Clo
 - [hayka-pacha](https://github.com/hayka-pacha) — profile reset endpoint
 - [theaafofficial](https://github.com/theaafofficial) — duplicating a profile with its browser state, and per-profile files with download capture
 - [qjebbs](https://github.com/qjebbs) — live view clipboard and disconnect fixes
+- [FionnODoc](https://github.com/FionnODoc) — security report: file read through the frontend route
+- [mertkayacs](https://github.com/mertkayacs) — clipboard copy over plain HTTP and across tabs
 
 ## Links
 
