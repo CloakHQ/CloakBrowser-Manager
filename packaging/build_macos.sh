@@ -29,7 +29,7 @@ printf '%s' "$VERSION" > "$ROOT/backend/version.txt"
 
 # 1. Build the React frontend (embedded into the app as data).
 echo "[build] frontend"
-( cd frontend && npm ci && npm run build )
+( cd frontend && npm ci --ignore-scripts && npm audit signatures && npm run build )
 
 # 2. Clean-room build venv with runtime + build deps.
 # PYTHON overrides the interpreter (e.g. /opt/homebrew/bin/python3.14 on a box
@@ -40,9 +40,11 @@ if [ ! -x "$BUILD_VENV/bin/python" ]; then
   "$PYTHON" -m venv "$BUILD_VENV"
 fi
 "$BUILD_VENV/bin/python" -m pip install --disable-pip-version-check -q \
-  -r packaging/requirements-build.txt
+  --only-binary :all: -r packaging/requirements-build-lock.txt
+# cryptography comes from step 2a: the locked version has no Intel macOS wheel.
+grep -v '^cryptography==' backend/requirements-lock.txt > "$BUILD_VENV/requirements-lock-macos.txt"
 "$BUILD_VENV/bin/python" -m pip install --disable-pip-version-check -q \
-  -r backend/requirements.txt
+  --only-binary :all: --no-binary proxy-tools --no-build-isolation -r "$BUILD_VENV/requirements-lock-macos.txt"
 
 # 2a. Pin cryptography to the self-contained universal2 wheel (static OpenSSL).
 # The newest cryptography ships no single-arch macOS wheel, so on the Intel
@@ -52,9 +54,10 @@ fi
 # _SSL_get0_group_name`. The universal2 wheel statically links OpenSSL (no
 # external libssl) and is fat, so BOTH arches get an identical static extension
 # and the later lipo merge is a no-op. --force-reinstall replaces whatever the
-# requirements step resolved; --only-binary forbids a source build.
+# requirements step resolved; --only-binary forbids a source build. 48.0.1 is
+# the last release with a universal2 wheel (49+ ship arm64 only).
 "$BUILD_VENV/bin/python" -m pip install --disable-pip-version-check -q \
-  --force-reinstall --no-deps --only-binary=:all: 'cryptography>=44,<49'
+  --force-reinstall --no-deps --only-binary=:all: 'cryptography==48.0.1'
 
 # 3. Freeze.
 echo "[build] pyinstaller"
