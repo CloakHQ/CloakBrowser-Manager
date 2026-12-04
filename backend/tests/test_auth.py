@@ -214,3 +214,30 @@ def test_spa_route_traversal_without_token(client_auth: TestClient, spa_root):
         pytest.skip("frontend/dist not built, SPA route not registered")
     resp = client_auth.get("/%2e%2e/secret.txt")
     assert "SECRET" not in resp.text
+
+
+# ── Host allowlist (DNS rebinding) ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("host,expected", [
+    ("evil.test:8080", 400),       # rebound attacker domain
+    ("localhost:8080", 200),
+    ("127.0.0.1:8080", 200),
+])
+def test_host_allowlist(client_no_auth: TestClient, host, expected):
+    resp = client_no_auth.get(
+        "/api/profiles", headers={"Host": host, "Origin": f"http://{host}"}
+    )
+    assert resp.status_code == expected
+
+
+def test_host_allowlist_blocks_rebound_shutdown(client_no_auth: TestClient, monkeypatch):
+    from backend import main
+
+    shutdown = MagicMock()
+    monkeypatch.setattr(main.os, "kill", shutdown)
+    resp = client_no_auth.post(
+        "/api/shutdown", headers={"Host": "evil.test:8080", "Origin": "http://evil.test:8080"}
+    )
+    assert resp.status_code == 400
+    shutdown.assert_not_called()

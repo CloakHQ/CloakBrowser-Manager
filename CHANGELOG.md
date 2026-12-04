@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **The Manager now only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`.** Other host names get a 400. If you open the Manager by a LAN IP, a hostname, a reverse proxy, or from another container, set `ALLOWED_HOSTS` to those names (comma-separated). See [Remote Access](README.md#remote-access).
+- **The frontend route only serves files from the built frontend.**
+- **README: the Manager is an internal tool.** Never expose it to the internet. Reach a remote Manager through an SSH tunnel or VPN.
+
 ## [0.2.2] - 2026-11-20
 
 ### Changed

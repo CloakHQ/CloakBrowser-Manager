@@ -533,7 +533,9 @@ async def _drive_upload(pid: str, headers: dict[str, str], chunks: list[bytes]) 
     scope = {
         "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
         "scheme": "http", "path": f"/api/profiles/{pid}/files", "raw_path": b"", "query_string": b"",
-        "root_path": "", "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "root_path": "",
+        "headers": [(b"host", b"testserver")]
+        + [(k.lower().encode(), v.encode()) for k, v in headers.items()],
         "client": ("127.0.0.1", 1), "server": ("testserver", 80),
     }
     pending = list(chunks)

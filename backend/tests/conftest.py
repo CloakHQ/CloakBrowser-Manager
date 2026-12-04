@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
+# TestClient sends Host: testserver; main.py reads ALLOWED_HOSTS at import.
+os.environ.setdefault("ALLOWED_HOSTS", "testserver")
 
 # ---------------------------------------------------------------------------
 # Mock cloakbrowser BEFORE any backend module is imported.

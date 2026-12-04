@@ -314,6 +314,12 @@ ssh -L 8080:localhost:8080 your-server
 
 Then open `http://localhost:8080`.
 
+The Manager only answers requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so a website cannot reach it by pointing its own domain at your machine. If you open it by another name or IP (a LAN address, a reverse proxy, or another container calling `http://manager:8080`), add those names to `ALLOWED_HOSTS`, comma-separated, without the port:
+
+```bash
+docker run -p 127.0.0.1:8080:8080 -v cloakprofiles:/data -e ALLOWED_HOSTS=manager,192.168.1.5 cloakhq/cloakbrowser-manager
+```
+
 ## Authentication
 
 By default, there is no authentication (ideal for local use). To add a login to the web UI and API, for example on a shared machine or a private network, set the `AUTH_TOKEN` environment variable:
