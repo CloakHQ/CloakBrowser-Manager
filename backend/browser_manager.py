@@ -452,10 +452,8 @@ class BrowserManager:
                 "release_channel": self.release_channel,
             }
             if display is not None:
-                launch_options["viewport"] = {
-                    "width": profile.get("screen_width", 1920),
-                    "height": profile.get("screen_height", 1080) - 133,
-                }
+                # No viewport: the wrapper maximizes the window to the profile's
+                # screen, so the page size comes from the real window chrome.
                 launch_options["env"] = {**os.environ, "DISPLAY": f":{display}"}
 
             last_cdp_error: Exception | None = None

@@ -355,7 +355,7 @@ async def test_docker_launch_keeps_vnc_display(monkeypatch, tmp_path: Path, tmp_
     context.add_init_script.assert_awaited_once()
     options = launch.await_args.kwargs
     assert options["env"]["DISPLAY"] == ":100"
-    assert options["viewport"] == {"width": 1920, "height": 947}
+    assert "viewport" not in options
     assert "--use-angle=swiftshader" in options["args"]
 
 
