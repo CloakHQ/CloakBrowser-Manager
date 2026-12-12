@@ -18,7 +18,7 @@ anyio==4.16.0
     #   watchfiles
 attrs==26.1.0
     # via aiohttp
-bottle==0.13.4
+bottle==0.13.5
     # via pywebview
 certifi==2026.11.20
     # via
@@ -33,13 +33,13 @@ charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
-cloakbrowser==0.7.3
+cloakbrowser==0.7.4
     # via -r backend/requirements.txt
 clr-loader==0.3.1 ; sys_platform == 'win32'
     # via pythonnet
-cryptography==50.0.2
+cryptography==51.0.1
     # via cloakbrowser
-fastapi==0.165.0
+fastapi==0.165.1
     # via -r backend/requirements.txt
 frozenlist==1.8.0
     # via
@@ -61,7 +61,7 @@ httpx==0.29.0
     # via
     #   -r backend/requirements.txt
     #   cloakbrowser
-idna==3.20
+idna==3.21
     # via
     #   anyio
     #   httpx
@@ -73,13 +73,13 @@ multidict==7.2.1
     # via
     #   aiohttp
     #   yarl
-opentelemetry-api==1.45.2
+opentelemetry-api==1.46.1
     # via fastapi
 packaging==26.4 ; sys_platform == 'openbsd6'
     # via
     #   -c packaging/requirements-build-lock.txt
     #   qtpy
-playwright==1.65.2
+playwright==1.65.3
     # via cloakbrowser
 propcache==0.5.4
     # via
@@ -152,7 +152,7 @@ typing-inspection==0.4.5
     #   pydantic
 urllib3==2.8.0
     # via requests
-uvicorn==0.54.0
+uvicorn==0.55.0
     # via -r backend/requirements.txt
 uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
     # via uvicorn
