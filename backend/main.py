@@ -71,6 +71,7 @@ from .models import (
     StatusResponse,
     TagResponse,
     UpdateCheckResponse,
+    InsertTextRequest,
 )
 from .runtime import bundle_dir
 from .settings_store import load_settings, save_settings
@@ -1486,6 +1487,52 @@ async def set_clipboard(profile_id: str, body: ClipboardRequest):
 
     _xclip_procs[running.display] = proc
 
+    return {"ok": True}
+
+
+@app.post("/api/profiles/{profile_id}/insert-text")
+async def insert_text(profile_id: str, body: InsertTextRequest):
+    """Insert host-side IME text (Chinese, Japanese, emoji…) into the focused
+    field of the remote page. noVNC only forwards raw key events and cannot
+    carry IME composition, so the Manager UI captures the composition in a
+    normal input and delivers the committed text over CDP Input.insertText.
+    """
+    running = browser_mgr.running.get(profile_id)
+    if not running:
+        raise HTTPException(status_code=404, detail="Profile not running")
+
+    context = running.context
+    try:
+        pages = [page for page in context.pages if not page.is_closed()]
+    except Exception as exc:
+        logger.debug("insert-text: could not list pages: %s", exc)
+        pages = []
+    if not pages:
+        raise HTTPException(status_code=409, detail="No open page to type into")
+
+    # Prefer the page that currently holds DOM focus; fall back to the newest.
+    page = pages[-1]
+    for candidate in reversed(pages):
+        try:
+            if await candidate.evaluate("document.hasFocus()"):
+                page = candidate
+                break
+        except Exception:
+            break
+
+    cdp = None
+    try:
+        cdp = await context.new_cdp_session(page)
+        await cdp.send("Input.insertText", {"text": body.text})
+    except Exception as exc:
+        logger.warning("insert-text failed for %s: %s", profile_id, exc)
+        raise HTTPException(status_code=502, detail=f"Could not insert text: {exc}") from exc
+    finally:
+        if cdp is not None:
+            try:
+                await cdp.detach()
+            except Exception:
+                pass
     return {"ok": True}
 
 

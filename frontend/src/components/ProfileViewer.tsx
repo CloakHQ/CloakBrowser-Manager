@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardCopy, Loader2, Maximize2, Minimize2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardCopy, Keyboard, Loader2, Maximize2, Minimize2, X } from "lucide-react";
 import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
@@ -67,6 +67,12 @@ export function ProfileViewer({
   const [fullscreen, setFullscreen] = useState(false);
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
   const [dragging, setDragging] = useState(false);
+  const [textInputOpen, setTextInputOpen] = useState(false);
+  const [imeText, setImeText] = useState("");
+  const [imeSending, setImeSending] = useState(false);
+  const [imeSent, setImeSent] = useState(false);
+  const [imeError, setImeError] = useState<string | null>(null);
+  const imeComposing = useRef(false);
   const dragDepth = useRef(0);
   const files = useProfileFiles(profileId);
 
@@ -331,6 +337,23 @@ export function ProfileViewer({
     }
   };
 
+  const submitImeText = async () => {
+    const text = imeText;
+    if (!text || imeSending) return;
+    setImeSending(true);
+    setImeError(null);
+    try {
+      await api.insertText(profileId, text);
+      setImeText("");
+      setImeSent(true);
+      window.setTimeout(() => setImeSent(false), 1500);
+    } catch (err) {
+      setImeError(err instanceof Error ? err.message : t("Could not insert text"));
+    } finally {
+      setImeSending(false);
+    }
+  };
+
   const toggleFullscreen = () => {
     if (!stageRef.current) return;
     if (!document.fullscreenElement) {
@@ -403,6 +426,13 @@ export function ProfileViewer({
             onClearError={files.clearError}
           />
           <button
+            onClick={() => { setTextInputOpen((v) => !v); setImeError(null); }}
+            className={`p-1 ${textInputOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+            title={t("Open text input")}
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+          </button>
+          <button
             onClick={toggleClipboardSync}
             className={`p-1 ${clipboardSync ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
             title={t(clipboardSync ? "Disable clipboard sync" : "Enable clipboard sync")}
@@ -430,6 +460,50 @@ export function ProfileViewer({
         onDrop={onDrop}
       >
         <div ref={containerRef} className="absolute inset-0 bg-[var(--canvas)] overflow-hidden" />
+        {textInputOpen && (
+          <div
+            data-testid="ime-input-panel"
+            className="absolute left-1/2 top-3 z-30 flex w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col gap-1.5 rounded-md border border-border bg-surface-2/95 p-2.5 shadow-none"
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-1.5">
+              <input
+                data-testid="ime-input"
+                className="input flex-1 text-sm"
+                value={imeText}
+                onChange={(e) => { setImeText(e.target.value); setImeError(null); }}
+                onCompositionStart={() => { imeComposing.current = true; }}
+                onCompositionEnd={() => { imeComposing.current = false; }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && !imeComposing.current) {
+                    e.preventDefault();
+                    void submitImeText();
+                  }
+                }}
+                placeholder={t("Text input")}
+                autoFocus
+              />
+              <button
+                data-testid="ime-send"
+                className="btn-primary shrink-0 px-3 py-1.5 text-xs"
+                disabled={!imeText || imeSending}
+                onClick={() => void submitImeText()}
+              >
+                {imeSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Send to page")}
+              </button>
+              <button
+                className="text-ink-muted hover:text-ink-2 p-1"
+                title={t("Close")}
+                onClick={() => { setTextInputOpen(false); setImeText(""); setImeError(null); }}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="text-[11px] leading-snug text-ink-muted">
+              {imeSent ? t("Text inserted") : imeError ?? t("Type here with your input method, then press Enter or Send — the text goes into the focused field in the remote page.")}
+            </p>
+          </div>
+        )}
         {reconnecting && (
           <div
             role="status"

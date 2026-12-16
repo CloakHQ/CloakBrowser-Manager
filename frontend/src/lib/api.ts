@@ -337,6 +337,12 @@ export const api = {
 
   getClipboard: (id: string) =>
     request<{ text: string }>(`/api/profiles/${id}/clipboard`),
+
+  insertText: (id: string, text: string) =>
+    request<{ ok: boolean }>(`/api/profiles/${id}/insert-text`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };
 
 /** Lifecycle path for the SSE stream (kept in sync with backend main.SSE_PATH). */

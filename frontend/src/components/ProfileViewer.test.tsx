@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileViewer } from "./ProfileViewer";
 import { api } from "../lib/api";
@@ -188,5 +188,39 @@ describe("ProfileViewer noVNC integration", () => {
 
     cursor.remove();
     Reflect.deleteProperty(document, "fullscreenElement");
+  });
+  it("sends IME text to the focused remote field over the insert-text API", async () => {
+    const spy = vi.spyOn(api, "insertText").mockResolvedValue({ ok: true });
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByTitle("Open text input"));
+    const input = screen.getByTestId("ime-input");
+    fireEvent.change(input, { target: { value: "你好，世界" } });
+    fireEvent.click(screen.getByTestId("ime-send"));
+
+    await waitFor(() => expect(spy).toHaveBeenCalledWith("profile-1", "你好，世界"));
+    expect((input as HTMLInputElement).value).toBe("");
+    spy.mockRestore();
+  });
+
+  it("Enter submits the IME text but composition Enter does not", async () => {
+    const spy = vi.spyOn(api, "insertText").mockResolvedValue({ ok: true });
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByTitle("Open text input"));
+    const input = screen.getByTestId("ime-input");
+    fireEvent.change(input, { target: { value: "中文" } });
+
+    // Enter while the IME is composing confirms the candidate, not a submit.
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(spy).not.toHaveBeenCalled();
+
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(spy).toHaveBeenCalledWith("profile-1", "中文"));
+    spy.mockRestore();
   });
 });

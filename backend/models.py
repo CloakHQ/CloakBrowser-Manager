@@ -222,6 +222,12 @@ class ClipboardRequest(BaseModel):
     text: str = Field(max_length=1_048_576)
 
 
+class InsertTextRequest(BaseModel):
+    """Text committed by an IME (e.g. Chinese pinyin) on the host, inserted
+    into the focused editable element of the remote page over CDP."""
+    text: str = Field(min_length=1, max_length=100_000)
+
+
 class ProxyTestRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     proxy: str = Field(min_length=1, max_length=512)
