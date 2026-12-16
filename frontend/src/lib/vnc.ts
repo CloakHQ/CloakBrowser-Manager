@@ -11,6 +11,10 @@ export interface VncClientSettings {
 
 export const VNC_CLIENT_SETTINGS_KEY = "cloak.vnc.client";
 
+function storageKey(profileId?: string): string {
+  return profileId ? `${VNC_CLIENT_SETTINGS_KEY}.${profileId}` : VNC_CLIENT_SETTINGS_KEY;
+}
+
 export const VNC_CLIENT_DEFAULT: VncClientSettings = { quality: 5, compression: 1 };
 
 export const VNC_CLIENT_PRESETS: {
@@ -35,9 +39,13 @@ export function normalizeVncClientSettings(input: Partial<VncClientSettings>): V
   };
 }
 
-export function loadVncClientSettings(): VncClientSettings {
+export function loadVncClientSettings(profileId?: string): VncClientSettings {
   try {
-    const raw = window.localStorage.getItem(VNC_CLIENT_SETTINGS_KEY);
+    // Per-profile settings win; the older global key remains a fallback so
+    // settings saved before profiles were separated are not lost.
+    const raw =
+      window.localStorage.getItem(storageKey(profileId)) ??
+      window.localStorage.getItem(VNC_CLIENT_SETTINGS_KEY);
     if (!raw) return { ...VNC_CLIENT_DEFAULT };
     return normalizeVncClientSettings(JSON.parse(raw) as Partial<VncClientSettings>);
   } catch {
@@ -45,9 +53,9 @@ export function loadVncClientSettings(): VncClientSettings {
   }
 }
 
-export function saveVncClientSettings(settings: VncClientSettings) {
+export function saveVncClientSettings(settings: VncClientSettings, profileId?: string) {
   try {
-    window.localStorage.setItem(VNC_CLIENT_SETTINGS_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(storageKey(profileId), JSON.stringify(settings));
   } catch {
     // private mode: settings still apply for this session
   }

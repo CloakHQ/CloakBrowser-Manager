@@ -19,7 +19,7 @@ class ProfileCreate(BaseModel):
     locale: str | None = None
     screen_width: int = 1920
     screen_height: int = 1080
-    vnc_fps: int = Field(default=30, ge=5, le=60)
+    vnc_fps: int = Field(default=30, ge=1, le=60)
     vnc_quality_min: int = Field(default=3, ge=0, le=9)
     vnc_quality_max: int = Field(default=6, ge=0, le=9)
     gpu_family: Literal["auto", "nvidia", "intel"] = "auto"
@@ -51,7 +51,7 @@ class ProfileUpdate(BaseModel):
     locale: str | None = Field(default=None)
     screen_width: int | None = None
     screen_height: int | None = None
-    vnc_fps: int | None = Field(default=None, ge=5, le=60)
+    vnc_fps: int | None = Field(default=None, ge=1, le=60)
     vnc_quality_min: int | None = Field(default=None, ge=0, le=9)
     vnc_quality_max: int | None = Field(default=None, ge=0, le=9)
     gpu_family: Literal["auto", "nvidia", "intel"] | None = None

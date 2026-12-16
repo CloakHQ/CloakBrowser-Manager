@@ -90,7 +90,7 @@ class VNCManager:
             except (TypeError, ValueError):
                 return default
 
-        frame_rate = clamp(fps, env_int("CLOAK_VNC_FPS", 30, 5, 60), 5, 60)
+        frame_rate = clamp(fps, env_int("CLOAK_VNC_FPS", 30, 1, 60), 1, 60)
         quality_min = clamp(
             quality_min, env_int("CLOAK_VNC_QUALITY_MIN", 3, 0, 9), 0, 9
         )

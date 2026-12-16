@@ -650,9 +650,9 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
                   id="vnc-fps"
                   data-testid="vnc-fps"
                   type="range"
-                  min={5}
+                  min={1}
                   max={60}
-                  step={5}
+                  step={1}
                   value={form.vnc_fps ?? 30}
                   onChange={(e) => set("vnc_fps", Number(e.target.value))}
                   className="w-full"

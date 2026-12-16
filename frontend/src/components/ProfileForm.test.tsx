@@ -120,15 +120,39 @@ describe("ProfileForm VNC stream settings", () => {
     );
 
     fireEvent.click(screen.getByTestId("vnc-server-preset-responsive"));
-    fireEvent.change(screen.getByTestId("vnc-fps"), { target: { value: "45" } });
+    fireEvent.change(screen.getByTestId("vnc-fps"), { target: { value: "1" } });
     fireEvent.change(screen.getByTestId("vnc-quality-min"), { target: { value: "4" } });
 
     fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(onSave.mock.calls[0][0]).toMatchObject({
-      vnc_fps: 45,
+      vnc_fps: 1,
       vnc_quality_min: 4,
       vnc_quality_max: 4,
     });
+  });
+});
+
+
+describe("ProfileForm VNC stream persistence", () => {
+  it("loads saved VNC stream settings when the form is reopened", () => {
+    const saved = {
+      ...profile("stopped"),
+      vnc_fps: 15,
+      vnc_quality_min: 2,
+      vnc_quality_max: 7,
+    } as Profile;
+    render(
+      <ProfileForm
+        profile={saved}
+        hostOs="linux"
+        viewerMode="vnc"
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect((screen.getByTestId("vnc-fps") as HTMLInputElement).value).toBe("15");
+    expect((screen.getByTestId("vnc-quality-min") as HTMLInputElement).value).toBe("2");
+    expect((screen.getByTestId("vnc-quality-max") as HTMLInputElement).value).toBe("7");
   });
 });

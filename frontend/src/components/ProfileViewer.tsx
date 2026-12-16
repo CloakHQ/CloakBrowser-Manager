@@ -93,7 +93,7 @@ export function ProfileViewer({
   const [dragging, setDragging] = useState(false);
   const [textInputOpen, setTextInputOpen] = useState(false);
   const [qualityPanelOpen, setQualityPanelOpen] = useState(false);
-  const [clientSettings, setClientSettings] = useState(() => loadVncClientSettings());
+  const [clientSettings, setClientSettings] = useState(() => loadVncClientSettings(profileId));
   const [imeText, setImeText] = useState("");
   const [imeSending, setImeSending] = useState(false);
   const [imeSent, setImeSent] = useState(false);
@@ -136,7 +136,7 @@ export function ProfileViewer({
   // Client-side noVNC quality/compression apply live; store them on this device
   // so a user switching between "fast response" and "high quality" keeps it.
   useEffect(() => {
-    saveVncClientSettings(clientSettings);
+    saveVncClientSettings(clientSettings, profileId);
     const rfb = rfbRef.current;
     if (!rfb) return;
     try {
@@ -145,7 +145,7 @@ export function ProfileViewer({
     } catch (err) {
       console.debug("[vnc] apply client quality failed:", err);
     }
-  }, [clientSettings]);
+  }, [clientSettings, profileId]);
 
   useEffect(() => {
     let rfb: any = null;
@@ -189,7 +189,7 @@ export function ProfileViewer({
         rfb.resizeSession = false;
         rfb.showDotCursor = true;
         // Apply the user's saved live settings (defaults: quality 5, compression 1).
-        const initialClientSettings = loadVncClientSettings();
+        const initialClientSettings = loadVncClientSettings(profileId);
         rfb.qualityLevel = initialClientSettings.quality;
         rfb.compressionLevel = initialClientSettings.compression;
 

@@ -84,7 +84,7 @@ describe("ProfileViewer noVNC integration", () => {
 
     expect(rfb.qualityLevel).toBe(8);
     expect(rfb.compressionLevel).toBe(3);
-    expect(JSON.parse(window.localStorage.getItem(VNC_CLIENT_SETTINGS_KEY) || "{}")).toEqual({
+    expect(JSON.parse(window.localStorage.getItem(`${VNC_CLIENT_SETTINGS_KEY}.profile-1`) || "{}")).toEqual({
       quality: 8,
       compression: 3,
     });
@@ -92,6 +92,18 @@ describe("ProfileViewer noVNC integration", () => {
     fireEvent.click(screen.getByTestId("vnc-client-preset-responsive"));
     expect(rfb.qualityLevel).toBe(3);
     expect(rfb.compressionLevel).toBe(0);
+  });
+
+  it("restores saved client quality when the viewer is opened again", async () => {
+    window.localStorage.setItem(
+      `${VNC_CLIENT_SETTINGS_KEY}.profile-1`,
+      JSON.stringify({ quality: 8, compression: 3 }),
+    );
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    const rfb = created.mock.calls[0][0];
+    expect(rfb.qualityLevel).toBe(8);
+    expect(rfb.compressionLevel).toBe(3);
   });
 
   it("test_displays_the_connection_event", async () => {

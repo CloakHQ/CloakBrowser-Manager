@@ -253,3 +253,19 @@ def test_get_status_running():
         "cdp_url": "/api/profiles/abc/cdp",
         "last_error": None,
     }
+
+
+@pytest.mark.asyncio
+async def test_start_vnc_accepts_one_fps(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+
+    await VNCManager().start_vnc(display=100, ws_port=6100, fps=1)
+
+    command = popen.call_args.args[0]
+    assert command[command.index("-FrameRate") + 1] == "1"
