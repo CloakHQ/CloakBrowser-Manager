@@ -280,6 +280,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
     <div className="h-screen flex flex-col">
       {settingsOpen && (
         <SettingsPanel
+          status={systemStatus}
           onClose={() => setSettingsOpen(false)}
           onSaved={setSystemStatus}
         />
@@ -374,12 +375,12 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
         {/* Content */}
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {view === "empty" &&
-            ((systemStatus?.license_tier ?? "none") === "none" ? (
+            (systemStatus !== null && systemStatus.binary_ready === false ? (
               <div className="flex items-center justify-center h-full px-6">
                 <div className="max-w-sm text-center">
-                  <p className="text-sm font-medium text-ink">{t("No license key set")}</p>
+                  <p className="text-sm font-medium text-ink">{t("No browser kernel available")}</p>
                   <p className="mt-1.5 text-sm text-ink-muted">
-                    {t("Profiles need a key to launch. A free key takes one email and runs the latest build.")}
+                    {t("No usable browser kernel was found. Add a license key in Settings for the current build, or keep using a legacy keyless kernel.")}
                   </p>
                   <div className="mt-5 flex flex-col items-center gap-2">
                     <button

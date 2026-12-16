@@ -291,6 +291,72 @@ class RunningProfile:
     denial_path: str | None = None
 
 
+
+def _version_from_path(path: str) -> str:
+    """Best-effort browser version parsed from a chromium-<ver>[-pro] path."""
+    import re
+    for part in Path(path).parts:
+        m = re.match(r"chromium-([0-9][0-9.]*)", part)
+        if m:
+            return m.group(1).rstrip(".")
+    return "local"
+
+
+def _looks_executable(path: Path) -> bool:
+    try:
+        return path.is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def _find_legacy_binary() -> tuple[str, str] | None:
+    """Find a keyless legacy Chromium kernel usable without a license.
+
+    Checks CLOAKBROWSER_BINARY_PATH first, then the CloakBrowser cache dir
+    (CLOAKBROWSER_CACHE_DIR or ~/.cloakbrowser) for chromium-*/chrome builds.
+    Returns (version, path) for the newest candidate, or None.
+    """
+    override = os.environ.get("CLOAKBROWSER_BINARY_PATH")
+    if override:
+        p = Path(override).expanduser()
+        if _looks_executable(p):
+            version = os.environ.get("CLOAKBROWSER_VERSION") or _version_from_path(str(p))
+            return version, str(p)
+
+    cache = os.environ.get("CLOAKBROWSER_CACHE_DIR")
+    cache_dir = Path(cache).expanduser() if cache else Path.home() / ".cloakbrowser"
+    if not cache_dir.is_dir():
+        return None
+
+    candidates: list[tuple[tuple[int, ...], str, str]] = []
+    patterns = ("chromium-*/chrome", "*/chrome", "*/*/chrome", "chrome", "chromium")
+    seen: set[Path] = set()
+    for pattern in patterns:
+        try:
+            matches = list(cache_dir.glob(pattern))
+        except OSError:
+            continue
+        for p in matches:
+            try:
+                rp = p.resolve()
+            except OSError:
+                continue
+            if rp in seen or not _looks_executable(p):
+                continue
+            seen.add(rp)
+            version = _version_from_path(str(p.parent))
+            try:
+                key = tuple(int(x) for x in version.split(".") if x.isdigit())
+            except ValueError:
+                key = (0,)
+            candidates.append((key, version, str(p)))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    _, version, path = candidates[0]
+    return version, path
+
+
 class BrowserManager:
     def __init__(
         self,
@@ -307,6 +373,12 @@ class BrowserManager:
         self.license_tier = "none"
         self.license_plan: str | None = None
         self.binary_version: str | None = None
+        # Actual kernel usability, independent of license state. "licensed" =
+        # downloaded/validated with a key, "local" = legacy/keyless build found
+        # in the cache or via CLOAKBROWSER_BINARY_PATH, "none" = nothing usable.
+        self.binary_ready = False
+        self.binary_source = "none"
+        self.binary_path: str | None = None
         self.running: dict[str, RunningProfile] = {}
         # Last launch failure per profile, surfaced on the status poll and cleared
         # on the next launch. Holds post-handshake denials (out of seats, bad key)
@@ -347,13 +419,35 @@ class BrowserManager:
 
         tier = "none"
         version = None
+        ready = False
+        source = "none"
+        binary_path: str | None = None
 
         key = resolve_license_key(self.license_key)
         if not key:
+            # No license key: an older (legacy) keyless build may still be
+            # usable — e.g. dropped into the cache volume or pointed at by
+            # CLOAKBROWSER_BINARY_PATH. Report what is actually available
+            # instead of claiming the browser is unusable.
+            legacy = _find_legacy_binary()
+            if legacy is not None:
+                version, binary_path = legacy
+                tier = "legacy"
+                ready = True
+                source = "local"
+                logger.info(
+                    "Using legacy keyless browser kernel: version=%s path=%s",
+                    version,
+                    binary_path,
+                )
+            else:
+                logger.info("No license key set and no legacy kernel found: add one in Settings to launch profiles")
             self.license_tier = tier
-            self.license_plan = None
-            self.binary_version = None
-            logger.info("No license key set: add one in Settings to launch profiles")
+            self.license_plan = "legacy" if legacy is not None else None
+            self.binary_version = version
+            self.binary_ready = ready
+            self.binary_source = source
+            self.binary_path = binary_path
             return
 
         try:
@@ -373,17 +467,27 @@ class BrowserManager:
         self.binary_version = version
 
         try:
-            ensure_binary(
+            path = ensure_binary(
                 license_key=self.license_key,
                 release_channel=self.release_channel,
             )
-            logger.info("Binary ready: tier=%s version=%s", tier, version)
+            binary_path = str(path) if path else None
+            if binary_path and Path(binary_path).is_file():
+                ready = True
+                source = "licensed"
+                if not version:
+                    version = _version_from_path(binary_path)
+                    self.binary_version = version
+            logger.info("Binary ready: tier=%s version=%s path=%s", tier, version, binary_path)
         except Exception as exc:
             logger.error(
                 "Binary pre-download failed: %s",
                 exc,
                 exc_info=True,
             )
+        self.binary_ready = ready
+        self.binary_source = source
+        self.binary_path = binary_path
 
     async def launch(self, profile: dict[str, Any]) -> RunningProfile:
         """Launch a browser instance using the configured host runtime."""
@@ -495,10 +599,17 @@ class BrowserManager:
                 "license_key": self.license_key,
                 "release_channel": self.release_channel,
             }
-            if display is not None:
+            if display is not None or (self.license_tier == "legacy" and self.binary_path):
                 # No viewport: the wrapper maximizes the window to the profile's
                 # screen, so the page size comes from the real window chrome.
-                launch_options["env"] = {**os.environ, "DISPLAY": f":{display}"}
+                launch_env = {**os.environ}
+                if display is not None:
+                    launch_env["DISPLAY"] = f":{display}"
+                if self.license_tier == "legacy" and self.binary_path:
+                    # Point the wrapper at the keyless legacy build so it skips
+                    # the license-key download path entirely.
+                    launch_env["CLOAKBROWSER_BINARY_PATH"] = self.binary_path
+                launch_options["env"] = launch_env
 
             last_cdp_error: Exception | None = None
             for attempt in range(1, CDP_START_ATTEMPTS + 1):

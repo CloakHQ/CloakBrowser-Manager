@@ -133,7 +133,9 @@ export interface ProxyTestResult {
 export interface SystemStatus {
   running_count: number;
   binary_version: string;
-  license_tier: string; // "pro" | "free" | "none"
+  license_tier: string; // "pro" | "free" | "legacy" | "none"
+  binary_ready: boolean;
+  binary_source: string; // "licensed" | "local" | "none"
   profiles_total: number;
   host_os: HostOS;
   runtime_mode: RuntimeMode;

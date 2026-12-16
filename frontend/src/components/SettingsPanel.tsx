@@ -4,6 +4,7 @@ import { api, type ManagerSettings, type SystemStatus } from "../lib/api";
 import { useI18n, type Lang } from "../lib/i18n";
 
 interface SettingsPanelProps {
+  status?: SystemStatus | null;
   onClose: () => void;
   onSaved: (status: SystemStatus) => void;
 }
@@ -13,7 +14,7 @@ interface SettingsPanelProps {
  * v1 exposes the license key + release channel; the field list is kept flat so
  * future settings drop in as new rows.
  */
-export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
+export function SettingsPanel({ status, onClose, onSaved }: SettingsPanelProps) {
   const { t, lang, setLang } = useI18n();
   const [current, setCurrent] = useState<ManagerSettings | null>(null);
   const [licenseKey, setLicenseKey] = useState("");
@@ -144,6 +145,15 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
               <option value="zh">{t("简体中文")}</option>
             </select>
           </div>
+
+          {status?.windows_fonts_complete === false && (
+            <p className="text-xs text-ink-muted">
+              {t("Windows fonts: {present}/{required} detected — affects fingerprint realism only, not launching.", {
+                present: status.windows_fonts_present ?? 0,
+                required: status.windows_fonts_required ?? 0,
+              })}
+            </p>
+          )}
 
           {error && <p className="text-xs text-err">{error}</p>}
         </div>

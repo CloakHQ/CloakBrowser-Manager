@@ -1256,6 +1256,8 @@ async def get_system_status():
         running_count=len(browser_mgr.running),
         binary_version=binary_version,
         license_tier=browser_mgr.license_tier,
+        binary_ready=getattr(browser_mgr, "binary_ready", False),
+        binary_source=getattr(browser_mgr, "binary_source", "none"),
         profiles_total=len(profiles),
         host_os=browser_mgr.runtime.host_os,
         runtime_mode=browser_mgr.runtime.runtime_mode,

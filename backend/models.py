@@ -175,6 +175,8 @@ class StatusResponse(BaseModel):
     running_count: int
     binary_version: str
     license_tier: str = "none"
+    binary_ready: bool = False
+    binary_source: str = "none"  # "licensed" | "local" | "none"
     profiles_total: int
     host_os: HostOS
     runtime_mode: RuntimeMode

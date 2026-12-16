@@ -321,6 +321,13 @@ export const ZH: Record<string, string> = {
   "Files available to this profile": "该环境可用的文件",
   "Download to this computer": "下载到本机",
   "Remove from the profile": "从环境中移除",
+  "Legacy kernel": "旧版内核",
+  "Browser unavailable": "内核不可用",
+  "Legacy browser kernel — no license key needed": "旧版浏览器内核，无需许可证密钥",
+  "No browser kernel found. Add a license key in Settings, or place a legacy browser build in the cache folder.": "未找到可用的浏览器内核：在设置中填写密钥，或把旧版内核放入缓存目录。",
+  "No browser kernel available": "浏览器内核不可用",
+  "No usable browser kernel was found. Add a license key in Settings for the current build, or keep using a legacy keyless kernel.": "未找到可用的浏览器内核。可以在设置中填写密钥使用新版内核，或继续使用免密钥的旧版内核。",
+  "Windows fonts: {present}/{required} detected — affects fingerprint realism only, not launching.": "Windows 字体检测：{present}/{required} — 只影响指纹逼真度，不影响启动。",
 };
 
 interface I18nValue {
