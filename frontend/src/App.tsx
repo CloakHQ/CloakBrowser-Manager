@@ -104,12 +104,18 @@ interface AppContentProps {
   onLogout: () => void;
 }
 
+const isNarrowScreen = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(max-width: 767px)").matches;
+
 function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
   const { t } = useI18n();
   const { profiles, loading, error, create, update, remove, reorder, launch, stop, reset, duplicate } = useProfiles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<View>("empty");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Desktop keeps the list docked; phones start with it closed and open it as a drawer.
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isNarrowScreen());
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
@@ -175,11 +181,13 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
     setSelectedId(id);
     const profile = profiles.find((p) => p.id === id);
     setView(profile?.status === "running" ? "view" : "edit");
+    if (isNarrowScreen()) setSidebarOpen(false);
   }, [profiles]);
 
   const handleNew = useCallback(() => {
     setSelectedId(null);
     setView("create");
+    if (isNarrowScreen()) setSidebarOpen(false);
   }, []);
 
   const handleCreate = useCallback(async (data: ProfileCreateData) => {
@@ -292,28 +300,36 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
         <LaunchErrorBanner error={launchError} onDismiss={() => setLaunchError(null)} />
       )}
       <div className="flex-1 flex min-h-0">
-      {/* Sidebar */}
+      {/* Sidebar — docked on desktop, an overlay drawer on phones */}
       {sidebarOpen && (
-        <div
-          aria-label={t("Profile sidebar")}
-          className="app-sidebar border-r border-border bg-surface-1 flex-shrink-0"
-          style={{ width: runtimeConfig.sidebar_width }}
-        >
-          <ProfileList
-            profiles={profiles}
-            selectedId={selectedId}
-            onSelect={handleSelect}
-            onNew={handleNew}
-            onReorder={reorder}
+        <>
+          <button
+            data-testid="sidebar-backdrop"
+            aria-label={t("Close sidebar")}
+            className="fixed inset-0 z-30 bg-black/45 md:hidden"
+            onClick={() => setSidebarOpen(false)}
           />
-        </div>
+          <div
+            aria-label={t("Profile sidebar")}
+            className="app-sidebar border-r border-border bg-surface-1 flex-shrink-0 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:max-w-[85vw] max-md:shadow-lg"
+            style={{ width: runtimeConfig.sidebar_width }}
+          >
+            <ProfileList
+              profiles={profiles}
+              selectedId={selectedId}
+              onSelect={handleSelect}
+              onNew={handleNew}
+              onReorder={reorder}
+            />
+          </div>
+        </>
       )}
 
       {/* Main panel */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <div className="app-topbar flex items-center justify-between px-4 py-2 border-b border-border bg-surface-1">
-          <div className="flex items-center gap-3">
+        <div className="app-topbar flex items-center justify-between gap-2 px-2 py-2 sm:px-4 sm:gap-3 border-b border-border bg-surface-1">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="text-ink-muted hover:text-ink-2 p-1"
@@ -324,13 +340,15 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             {selected && (
               <div className="flex items-center gap-2">
                 <StatusIndicator status={profileState(selected)} size="md" />
-                <span className="text-sm font-medium">{selected.name}</span>
+                <span className="text-sm font-medium truncate max-w-[38vw] sm:max-w-[18rem]">{selected.name}</span>
               </div>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
             <AppearanceMenu appearance={appearance} />
-            <SystemStatusBadge status={systemStatus} />
+            <span className="hidden sm:flex">
+              <SystemStatusBadge status={systemStatus} />
+            </span>
             <button
               onClick={() => setSettingsOpen(true)}
               className="text-ink-muted hover:text-ink-2 p-1"
@@ -340,7 +358,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             </button>
             <button
               onClick={handleQuit}
-              className="text-ink-muted hover:text-err p-1"
+              className="hidden sm:inline-flex text-ink-muted hover:text-err p-1"
               title={t("Quit Manager (stops the server)")}
             >
               <Power className="h-4 w-4" />

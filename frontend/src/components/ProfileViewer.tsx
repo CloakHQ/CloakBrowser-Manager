@@ -18,6 +18,18 @@ interface ProfileViewerProps {
 // X11 keysym for V key (Ctrl is already held in VNC by the time we intercept)
 const XK_v = 0x0076;
 
+// Keys for the touch keys bar (phones have no hardware Esc/Tab/arrows/Ctrl).
+const XK_ESC = 0xff1b;
+const XK_TAB = 0xff09;
+const XK_BACKSPACE = 0xff08;
+const XK_ENTER = 0xff0d;
+const XK_LEFT = 0xff51;
+const XK_UP = 0xff52;
+const XK_RIGHT = 0xff53;
+const XK_DOWN = 0xff54;
+const XK_CTRL = 0xffe3;
+const XK_ALT = 0xffe9;
+
 // When data-URI CSS cursors are unavailable (touch devices, some webviews)
 // noVNC draws the remote cursor on a position:fixed canvas appended to
 // document.body. A fullscreen element only paints its own subtree, so that
@@ -65,6 +77,9 @@ export function ProfileViewer({
   const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
+  const [stickyCtrl, setStickyCtrl] = useState(false);
+  const [stickyAlt, setStickyAlt] = useState(false);
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
   const [dragging, setDragging] = useState(false);
   const [textInputOpen, setTextInputOpen] = useState(false);
@@ -354,11 +369,37 @@ export function ProfileViewer({
     }
   };
 
+  const sendVncKey = (keysym: number, code: string) => {
+    const rfb = rfbRef.current;
+    if (!rfb) return;
+    try {
+      if (stickyCtrl) rfb.sendKey(XK_CTRL, "ControlLeft", true);
+      if (stickyAlt) rfb.sendKey(XK_ALT, "AltLeft", true);
+      rfb.sendKey(keysym, code, true);
+      rfb.sendKey(keysym, code, false);
+      if (stickyAlt) rfb.sendKey(XK_ALT, "AltLeft", false);
+      if (stickyCtrl) rfb.sendKey(XK_CTRL, "ControlLeft", false);
+    } catch (err) {
+      console.debug("[vnc] sendKey failed:", err);
+    }
+    setStickyCtrl(false);
+    setStickyAlt(false);
+  };
+
   const toggleFullscreen = () => {
+    if (pseudoFullscreen) {
+      setPseudoFullscreen(false);
+      return;
+    }
     if (!stageRef.current) return;
     if (!document.fullscreenElement) {
-      stageRef.current.requestFullscreen();
-      setFullscreen(true);
+      if (typeof stageRef.current.requestFullscreen === "function") {
+        stageRef.current.requestFullscreen().catch(() => setPseudoFullscreen(true));
+        setFullscreen(true);
+      } else {
+        // iOS Safari has no element fullscreen: fill the viewport with CSS.
+        setPseudoFullscreen(true);
+      }
     } else {
       document.exitFullscreen();
       setFullscreen(false);
@@ -441,25 +482,70 @@ export function ProfileViewer({
           </button>
           <button
             onClick={toggleFullscreen}
-            className="text-ink-muted hover:text-ink-2 p-1"
-            title={t(fullscreen ? "Exit fullscreen" : "Fullscreen")}
+            className="text-ink-muted hover:text-ink-2 p-2 sm:p-1"
+            title={t(fullscreen || pseudoFullscreen ? "Exit fullscreen" : "Fullscreen")}
           >
-            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            {fullscreen || pseudoFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
         </div>
+      </div>
+
+      {/* Touch keys bar: only on phones/tablets where there is no hardware keyboard */}
+      <div
+        data-testid="vnc-mobile-keys"
+        className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-border bg-surface-1 px-2 py-1.5"
+      >
+        <button
+          type="button"
+          className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs ${stickyCtrl ? "border-accent bg-accent text-onaccent" : "border-border text-ink"}`}
+          aria-pressed={stickyCtrl}
+          onClick={() => { setStickyCtrl((v) => !v); setStickyAlt(false); }}
+        >
+          {t("Ctrl")}
+        </button>
+        <button
+          type="button"
+          className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs ${stickyAlt ? "border-accent bg-accent text-onaccent" : "border-border text-ink"}`}
+          aria-pressed={stickyAlt}
+          onClick={() => { setStickyAlt((v) => !v); setStickyCtrl(false); }}
+        >
+          {t("Alt")}
+        </button>
+        {(stickyCtrl || stickyAlt) && (
+          <span className="shrink-0 text-[11px] text-accent">{t("Modifier ready — tap a key")}</span>
+        )}
+        {([
+          ["Esc", XK_ESC, "Escape"],
+          ["Tab", XK_TAB, "Tab"],
+          ["←", XK_LEFT, "ArrowLeft"],
+          ["↑", XK_UP, "ArrowUp"],
+          ["↓", XK_DOWN, "ArrowDown"],
+          ["→", XK_RIGHT, "ArrowRight"],
+          ["Backspace", XK_BACKSPACE, "Backspace"],
+          ["Enter", XK_ENTER, "Enter"],
+        ] as const).map(([label, keysym, code]) => (
+          <button
+            key={code}
+            type="button"
+            className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs text-ink"
+            onClick={() => sendVncKey(keysym, code)}
+          >
+            {t(label)}
+          </button>
+        ))}
       </div>
 
       {/* VNC canvas container, doubling as a drop target for file uploads */}
       <div
         ref={stageRef}
-        className="relative flex-1 bg-[var(--canvas)]"
+        className={`${pseudoFullscreen ? "fixed inset-0 z-50" : "relative flex-1"} bg-[var(--canvas)]`}
         style={{ minHeight: 0 }}
         onDragEnter={onDragEnter}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <div ref={containerRef} className="absolute inset-0 bg-[var(--canvas)] overflow-hidden" />
+        <div ref={containerRef} className="vnc-touch absolute inset-0 bg-[var(--canvas)] overflow-hidden" />
         {textInputOpen && (
           <div
             data-testid="ime-input-panel"

@@ -386,7 +386,7 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
         {/* Basic */}
         <section>
           <h3 className="text-[13px] font-semibold text-ink-2 mb-3">{t("Basic")}</h3>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="col-span-2">
               <label className="label">{t("Profile Name")}</label>
               <input
@@ -483,7 +483,7 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
                 </p>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="label">{t("Timezone")}</label>
                 <input
@@ -539,7 +539,7 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
               </select>
             </div>
             {currentResolution === "custom" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="label">{t("Width")}</label>
                   <input

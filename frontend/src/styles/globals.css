@@ -288,3 +288,12 @@
     font-size: 16px;
   }
 }
+/* Touch VNC stage: let noVNC gestures own the touch stream (no page scroll,
+   no pull-to-refresh, no long-press text selection). */
+.vnc-touch {
+  touch-action: none;
+  overscroll-behavior: contain;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
