@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardCopy, Keyboard, Languages, Loader2, Maximize2, Minimize2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronsUp, ClipboardCopy, Ellipsis, GripVertical, Keyboard, Languages, Loader2, Maximize2, Minimize2, X } from "lucide-react";
 import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
@@ -69,6 +69,18 @@ export function ProfileViewer({
   const [fullscreen, setFullscreen] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const [builtInKeyboardOpen, setBuiltInKeyboardOpen] = useState(false);
+  const [floatingDockPos, setFloatingDockPos] = useState<{ x: number; y: number } | null>(null);
+  const [floatingDockCollapsed, setFloatingDockCollapsed] = useState(false);
+  const floatingDockRef = useRef<HTMLDivElement>(null);
+  const dockDrag = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+    onBall: boolean;
+  } | null>(null);
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
   const [dragging, setDragging] = useState(false);
   const [textInputOpen, setTextInputOpen] = useState(false);
@@ -363,6 +375,68 @@ export function ProfileViewer({
     }
   };
 
+  const clampFloatingDock = (x: number, y: number) => {
+    const stage = stageRef.current;
+    const dock = floatingDockRef.current;
+    if (!stage || !dock) return { x, y };
+    const stageRect = stage.getBoundingClientRect();
+    const maxX = Math.max(4, stageRect.width - dock.offsetWidth - 4);
+    const maxY = Math.max(4, stageRect.height - dock.offsetHeight - 4);
+    return { x: Math.min(Math.max(4, x), maxX), y: Math.min(Math.max(4, y), maxY) };
+  };
+
+  const startDockDrag = (e: React.PointerEvent<HTMLElement>, onBall: boolean) => {
+    const dock = floatingDockRef.current;
+    if (!dock) return;
+    e.preventDefault();
+    const stageRect = stageRef.current?.getBoundingClientRect();
+    const dockRect = dock.getBoundingClientRect();
+    const originX = floatingDockPos?.x ?? dockRect.left - (stageRect?.left ?? 0);
+    const originY = floatingDockPos?.y ?? dockRect.top - (stageRect?.top ?? 0);
+    setFloatingDockPos({ x: originX, y: originY });
+    dockDrag.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX,
+      originY,
+      moved: false,
+      onBall,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {
+      console.debug("[fullscreen] pointer capture unavailable:", err);
+    }
+  };
+
+  const moveDockDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dockDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 5) drag.moved = true;
+    if (drag.moved) setFloatingDockPos(clampFloatingDock(drag.originX + dx, drag.originY + dy));
+  };
+
+  const endDockDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dockDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dockDrag.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (err) {
+      console.debug("[fullscreen] pointer release unavailable:", err);
+    }
+    // A tap (no drag) on the collapsed ball expands the dock again.
+    if (drag.onBall && !drag.moved) setFloatingDockCollapsed(false);
+  };
+
+  // Keep the floating dock inside the stage when fullscreen size or dock width changes.
+  useEffect(() => {
+    setFloatingDockPos((prev) => (prev ? clampFloatingDock(prev.x, prev.y) : prev));
+  }, [fullscreen, pseudoFullscreen, floatingDockCollapsed]);
+
   const toggleFullscreen = () => {
     if (pseudoFullscreen) {
       setPseudoFullscreen(false);
@@ -627,44 +701,85 @@ export function ProfileViewer({
             fullscreen alike. */}
         {(fullscreen || pseudoFullscreen) && (
           <div
+            ref={floatingDockRef}
             data-testid="fullscreen-floating-bar"
-            className="absolute right-2 top-2 z-40 flex items-center gap-1 rounded-full border border-border bg-surface-2/90 p-1 shadow-none"
+            style={floatingDockPos ? { left: floatingDockPos.x, top: floatingDockPos.y } : undefined}
+            className={`absolute z-40 ${floatingDockPos ? "" : "right-2 top-2"}`}
           >
-            <button
-              type="button"
-              data-testid="floating-keyboard-toggle"
-              className={`rounded-full p-1.5 ${builtInKeyboardOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
-              title={t("Built-in keyboard")}
-              aria-label={t("Built-in keyboard")}
-              aria-pressed={builtInKeyboardOpen}
-              onClick={() => setBuiltInKeyboardOpen((v) => !v)}
-            >
-              <Keyboard className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-testid="floating-ime-toggle"
-              className={`rounded-full p-1.5 ${textInputOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
-              title={t("Open text input")}
-              aria-label={t("Open text input")}
-              aria-pressed={textInputOpen}
-              onClick={() => {
-                setTextInputOpen((v) => !v);
-                setImeError(null);
-              }}
-            >
-              <Languages className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-testid="floating-exit-fullscreen"
-              className="rounded-full p-1.5 text-ink-muted hover:text-ink-2"
-              title={t("Exit fullscreen")}
-              aria-label={t("Exit fullscreen")}
-              onClick={toggleFullscreen}
-            >
-              <Minimize2 className="h-4 w-4" />
-            </button>
+            {floatingDockCollapsed ? (
+              <button
+                type="button"
+                data-testid="floating-bar-ball"
+                className="flex h-9 w-9 cursor-move touch-none select-none items-center justify-center rounded-full border border-border bg-surface-2/90 text-ink-muted hover:text-ink-2"
+                title={t("Show controls")}
+                aria-label={t("Show controls")}
+                onPointerDown={(e) => startDockDrag(e, true)}
+                onPointerMove={moveDockDrag}
+                onPointerUp={endDockDrag}
+                onPointerCancel={endDockDrag}
+              >
+                <Ellipsis className="h-4 w-4" />
+              </button>
+            ) : (
+              <div className="flex items-center gap-1 rounded-full border border-border bg-surface-2/90 p-1 shadow-none">
+                <div
+                  data-testid="floating-bar-drag"
+                  className="cursor-move touch-none select-none p-1 text-ink-muted"
+                  title={t("Drag to move")}
+                  onPointerDown={(e) => startDockDrag(e, false)}
+                  onPointerMove={moveDockDrag}
+                  onPointerUp={endDockDrag}
+                  onPointerCancel={endDockDrag}
+                >
+                  <GripVertical className="h-4 w-4" />
+                </div>
+                <button
+                  type="button"
+                  data-testid="floating-keyboard-toggle"
+                  className={`rounded-full p-1.5 ${builtInKeyboardOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+                  title={t("Built-in keyboard")}
+                  aria-label={t("Built-in keyboard")}
+                  aria-pressed={builtInKeyboardOpen}
+                  onClick={() => setBuiltInKeyboardOpen((v) => !v)}
+                >
+                  <Keyboard className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-ime-toggle"
+                  className={`rounded-full p-1.5 ${textInputOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+                  title={t("Open text input")}
+                  aria-label={t("Open text input")}
+                  aria-pressed={textInputOpen}
+                  onClick={() => {
+                    setTextInputOpen((v) => !v);
+                    setImeError(null);
+                  }}
+                >
+                  <Languages className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-exit-fullscreen"
+                  className="rounded-full p-1.5 text-ink-muted hover:text-ink-2"
+                  title={t("Exit fullscreen")}
+                  aria-label={t("Exit fullscreen")}
+                  onClick={toggleFullscreen}
+                >
+                  <Minimize2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-collapse"
+                  className="rounded-full p-1.5 text-ink-muted hover:text-ink-2"
+                  title={t("Collapse controls")}
+                  aria-label={t("Collapse controls")}
+                  onClick={() => setFloatingDockCollapsed(true)}
+                >
+                  <ChevronsUp className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 

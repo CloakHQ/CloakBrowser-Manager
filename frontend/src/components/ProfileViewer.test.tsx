@@ -268,6 +268,17 @@ describe("ProfileViewer noVNC integration", () => {
     // Panel drops below the floating bar so the two do not overlap.
     expect(imePanel.className).toContain("top-14");
 
+    // Collapse to a small ball, then tap the ball to expand again.
+    expect(screen.getByTestId("floating-bar-drag")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("floating-collapse"));
+    expect(screen.queryByTestId("floating-keyboard-toggle")).toBeNull();
+    const ball = screen.getByTestId("floating-bar-ball");
+    expect(stage.contains(ball)).toBe(true);
+    fireEvent.pointerDown(ball, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(ball, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(screen.getByTestId("floating-keyboard-toggle")).toBeTruthy();
+    expect(screen.getByTestId("floating-bar-drag")).toBeTruthy();
+
     fireEvent.click(screen.getByTestId("floating-exit-fullscreen"));
     expect(screen.queryByTestId("fullscreen-floating-bar")).toBeNull();
     expect(stage.className).not.toContain("fixed inset-0");
