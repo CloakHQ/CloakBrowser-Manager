@@ -48,6 +48,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 libgtk-3-0 libpangocairo-1.0-0 libcairo-gobject2 \
     libgdk-pixbuf-2.0-0 libxss1 libxtst6 fonts-liberation \
     fonts-noto-cjk fonts-wqy-zenhei \
+    fonts-noto-core fonts-noto-ui-core fonts-noto-mono \
+    fonts-dejavu-core fonts-dejavu-extra fonts-dejavu-mono \
+    fonts-crosextra-carlito fonts-crosextra-caladea \
+    fonts-roboto \
     libgl1-mesa-dri libegl-mesa0 \
     procps wget ca-certificates xclip \
     && rm -rf /var/lib/apt/lists/*
@@ -62,8 +66,30 @@ RUN echo "deb http://deb.debian.org/debian trixie contrib" >> /etc/apt/sources.l
        fi \
     && echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | debconf-set-selections \
     && apt-get update && apt-get install -y --no-install-recommends ttf-mscorefonts-installer \
-    && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
+
+# Windows proprietary fonts (Segoe UI, Calibri, Marlett, MS Gothic, Franklin Gothic,
+# Consolas, SimSun, Microsoft YaHei, etc.) fetched at build time from upstream
+# font packages. Internal use only — these are Microsoft-licensed fonts, do not
+# redistribute publicly. The 113MB binary archive is intentionally NOT committed;
+# the Dockerfile pulls and extracts the source packages below.
+ARG FONT_PROXY=""
+RUN apt-get update && apt-get install -y --no-install-recommends zstd binutils unzip wget \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /tmp/fonts/win11 /tmp/fonts/win10 /usr/share/fonts/truetype/win \
+    && cd /tmp/fonts \
+    && export https_proxy="$FONT_PROXY" http_proxy="$FONT_PROXY" \
+    && wget -q -O win11.deb "https://raw.githubusercontent.com/ykla/ttf-mswin11-zh-deb/main/ttf-ms-win11-zh_24H2_all.deb" \
+    && wget -q -O win10.pkg.tar.zst "https://raw.githubusercontent.com/fphoenix88888/ttf-mswin10-arch/master/ttf-ms-win10-10.0.19043.1055-1-any.pkg.tar.zst" \
+    && wget -q -O win10-jp.pkg.tar.zst "https://raw.githubusercontent.com/fphoenix88888/ttf-mswin10-arch/master/ttf-ms-win10-japanese-10.0.19043.1055-1-any.pkg.tar.zst" \
+    && dpkg-deb -x win11.deb win11 \
+    && zstd -d -f -q win10.pkg.tar.zst -o win10.tar \
+    && zstd -d -f -q win10-jp.pkg.tar.zst -o win10-jp.tar \
+    && tar -xf win10.tar -C win10 \
+    && tar -xf win10-jp.tar -C win10 \
+    && find win11 win10 -type f \( -iname "*.ttf" -o -iname "*.ttc" \) -exec cp {} /usr/share/fonts/truetype/win/ \; \
+    && fc-cache -f \
+    && cd / && rm -rf /tmp/fonts
 
 # Install KasmVNC (auto-selects amd64 or arm64 based on build platform)
 RUN wget -q https://github.com/kasmtech/KasmVNC/releases/download/v1.3.3/kasmvncserver_bookworm_1.3.3_${TARGETARCH}.deb \
