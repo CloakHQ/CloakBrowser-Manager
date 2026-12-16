@@ -246,7 +246,7 @@ describe("ProfileViewer noVNC integration", () => {
     expect(screen.getAllByRole("button", { name: "CTRL" })[0].getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("fullscreen shows a floating bar inside the stage that opens the keyboard and Chinese input", async () => {
+  it("fullscreen shows one edge-snapped ball that toggles the floating panel in place", async () => {
     renderViewer();
     await waitFor(() => expect(created).toHaveBeenCalledOnce());
 
@@ -256,6 +256,21 @@ describe("ProfileViewer noVNC integration", () => {
     const bar = screen.getByTestId("fullscreen-floating-bar");
     const stage = bar.parentElement as HTMLElement;
     expect(stage.className).toContain("fixed inset-0");
+    expect(bar.getAttribute("data-side")).toBe("right");
+
+    // Collapsed by default: only the ball is shown.
+    const ball = screen.getByTestId("floating-bar-ball");
+    expect(screen.queryByTestId("floating-panel")).toBeNull();
+    expect(ball.getAttribute("aria-expanded")).toBe("false");
+
+    // Tap the ball: the panel opens beside it, on the screen-centre side (left of a right-edge ball).
+    fireEvent.click(ball);
+    const panel = screen.getByTestId("floating-panel");
+    expect(stage.contains(panel)).toBe(true);
+    expect(panel.className).toContain("right-[calc(100%+4px)]");
+    expect(ball.getAttribute("aria-expanded")).toBe("true");
+    // The same ball stays mounted at the same place.
+    expect(screen.getByTestId("floating-bar-ball")).toBe(ball);
 
     fireEvent.click(screen.getByTestId("floating-keyboard-toggle"));
     const keyboard = screen.getByTestId("mobile-keyboard");
@@ -265,23 +280,45 @@ describe("ProfileViewer noVNC integration", () => {
     fireEvent.click(screen.getByTestId("floating-ime-toggle"));
     const imePanel = screen.getByTestId("ime-input-panel");
     expect(stage.contains(imePanel)).toBe(true);
-    // Panel drops below the floating bar so the two do not overlap.
+    // Panel drops below the floating controls so the two do not overlap.
     expect(imePanel.className).toContain("top-14");
 
-    // Collapse to a small ball, then tap the ball to expand again.
-    expect(screen.getByTestId("floating-bar-drag")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("floating-collapse"));
-    expect(screen.queryByTestId("floating-keyboard-toggle")).toBeNull();
-    const ball = screen.getByTestId("floating-bar-ball");
-    expect(stage.contains(ball)).toBe(true);
-    fireEvent.pointerDown(ball, { pointerId: 1, clientX: 10, clientY: 10 });
-    fireEvent.pointerUp(ball, { pointerId: 1, clientX: 10, clientY: 10 });
-    expect(screen.getByTestId("floating-keyboard-toggle")).toBeTruthy();
-    expect(screen.getByTestId("floating-bar-drag")).toBeTruthy();
+    // Tap the same ball again to collapse the panel; the ball stays put.
+    fireEvent.pointerDown(ball, { pointerId: 2, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(ball, { pointerId: 2, clientX: 10, clientY: 10 });
+    fireEvent.click(ball);
+    expect(screen.queryByTestId("floating-panel")).toBeNull();
+    expect(screen.getByTestId("floating-bar-ball")).toBe(ball);
 
+    // Expand again, then leave fullscreen.
+    fireEvent.click(ball);
     fireEvent.click(screen.getByTestId("floating-exit-fullscreen"));
     expect(screen.queryByTestId("fullscreen-floating-bar")).toBeNull();
     expect(stage.className).not.toContain("fixed inset-0");
+  });
+
+  it("drag-snaps the ball to the left edge and opens the panel to its right", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByTitle("Fullscreen"));
+    const bar = screen.getByTestId("fullscreen-floating-bar");
+    const stage = bar.parentElement as HTMLElement;
+    stage.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}),
+    }) as DOMRect;
+
+    const ball = screen.getByTestId("floating-bar-ball");
+    fireEvent.pointerDown(ball, { pointerId: 1, clientX: 700, clientY: 100 });
+    fireEvent.pointerMove(ball, { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(ball, { pointerId: 1, clientX: 100, clientY: 100 });
+    // The click fired after a drag is ignored (does not toggle).
+    fireEvent.click(ball);
+    expect(bar.getAttribute("data-side")).toBe("left");
+    expect(screen.queryByTestId("floating-panel")).toBeNull();
+
+    fireEvent.click(ball);
+    const panel = screen.getByTestId("floating-panel");
+    expect(panel.className).toContain("left-[calc(100%+4px)]");
   });
 
   it("shows a clear hint when the remote page has no focused input field", async () => {
