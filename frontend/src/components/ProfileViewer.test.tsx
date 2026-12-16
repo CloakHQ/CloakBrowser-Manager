@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProfileViewer } from "./ProfileViewer";
 import { api } from "../lib/api";
+import { VNC_CLIENT_SETTINGS_KEY } from "../lib/vnc";
 
 const { created, disconnect, showDotCursor, sendKey } = vi.hoisted(() => ({
   created: vi.fn(),
@@ -53,7 +54,10 @@ function renderViewer(clipboardSync = false, onDisconnect = vi.fn()) {
 }
 
 describe("ProfileViewer noVNC integration", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
   afterEach(cleanup);
 
   it("test_connects_using_the_public_novnc_export", async () => {
@@ -68,6 +72,26 @@ describe("ProfileViewer noVNC integration", () => {
     expect(rfb.qualityLevel).toBe(5);
     expect(rfb.compressionLevel).toBe(1);
     expect(showDotCursor).toHaveBeenCalledWith(true);
+  });
+
+  it("applies stream quality presets live and remembers them", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    const rfb = created.mock.calls[0][0];
+
+    fireEvent.click(screen.getByTestId("toggle-stream-quality"));
+    fireEvent.click(screen.getByTestId("vnc-client-preset-quality"));
+
+    expect(rfb.qualityLevel).toBe(8);
+    expect(rfb.compressionLevel).toBe(3);
+    expect(JSON.parse(window.localStorage.getItem(VNC_CLIENT_SETTINGS_KEY) || "{}")).toEqual({
+      quality: 8,
+      compression: 3,
+    });
+
+    fireEvent.click(screen.getByTestId("vnc-client-preset-responsive"));
+    expect(rfb.qualityLevel).toBe(3);
+    expect(rfb.compressionLevel).toBe(0);
   });
 
   it("test_displays_the_connection_event", async () => {

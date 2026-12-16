@@ -554,6 +554,9 @@ class BrowserManager:
                     ws_port,
                     width=profile.get("screen_width", 1920),
                     height=profile.get("screen_height", 1080),
+                    fps=profile.get("vnc_fps"),
+                    quality_min=profile.get("vnc_quality_min"),
+                    quality_max=profile.get("vnc_quality_max"),
                 )
 
             user_launch_args = profile.get("launch_args") or []

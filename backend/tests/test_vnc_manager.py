@@ -157,6 +157,34 @@ async def test_start_vnc_encoding_defaults_can_be_overridden(monkeypatch: pytest
     assert flag("-RectThreads") == "4"
 
 
+@pytest.mark.asyncio
+async def test_start_vnc_uses_per_profile_stream_params(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+    monkeypatch.setenv("CLOAK_VNC_FPS", "15")
+
+    await VNCManager().start_vnc(
+        display=100,
+        ws_port=6100,
+        fps=60,
+        quality_min=8,
+        quality_max=4,
+    )
+
+    command = popen.call_args.args[0]
+    def flag(name: str) -> str:
+        return command[command.index(name) + 1]
+    # Explicit profile values override env defaults; inverted min/max are normalised.
+    assert flag("-FrameRate") == "60"
+    assert flag("-DynamicQualityMin") == "4"
+    assert flag("-DynamicQualityMax") == "8"
+
+
 # ── get_ws_port ──────────────────────────────────────────────────────────────
 
 

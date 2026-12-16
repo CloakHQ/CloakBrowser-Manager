@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardCopy, Ellipsis, Keyboard, Languages, Loader2, Maximize2, Minimize2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardCopy, Ellipsis, Keyboard, Languages, Loader2, Maximize2, Minimize2, SlidersHorizontal, X } from "lucide-react";
 import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
 import { ProfileFilesButton, useProfileFiles } from "./ProfileFiles";
 import { useI18n } from "../lib/i18n";
 import { MobileKeyboard } from "./MobileKeyboard";
+import {
+  VNC_CLIENT_PRESETS,
+  loadVncClientSettings,
+  matchVncClientPreset,
+  normalizeVncClientSettings,
+  saveVncClientSettings,
+} from "../lib/vnc";
 
 interface ProfileViewerProps {
   profileId: string;
@@ -85,6 +92,8 @@ export function ProfileViewer({
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
   const [dragging, setDragging] = useState(false);
   const [textInputOpen, setTextInputOpen] = useState(false);
+  const [qualityPanelOpen, setQualityPanelOpen] = useState(false);
+  const [clientSettings, setClientSettings] = useState(() => loadVncClientSettings());
   const [imeText, setImeText] = useState("");
   const [imeSending, setImeSending] = useState(false);
   const [imeSent, setImeSent] = useState(false);
@@ -123,6 +132,20 @@ export function ProfileViewer({
   };
 
   useEffect(() => setClipboardSync(initialClipboardSync), [initialClipboardSync]);
+
+  // Client-side noVNC quality/compression apply live; store them on this device
+  // so a user switching between "fast response" and "high quality" keeps it.
+  useEffect(() => {
+    saveVncClientSettings(clientSettings);
+    const rfb = rfbRef.current;
+    if (!rfb) return;
+    try {
+      rfb.qualityLevel = clientSettings.quality;
+      rfb.compressionLevel = clientSettings.compression;
+    } catch (err) {
+      console.debug("[vnc] apply client quality failed:", err);
+    }
+  }, [clientSettings]);
 
   useEffect(() => {
     let rfb: any = null;
@@ -165,12 +188,10 @@ export function ProfileViewer({
         rfb.scaleViewport = true;
         rfb.resizeSession = false;
         rfb.showDotCursor = true;
-        // noVNC defaults (quality 6, compression 2) are tuned for LAN quality.
-        // KasmVNC encodes each changed rectangle in software, so a slightly
-        // lower quality and minimal zlib/compress effort keeps browser UIs
-        // responsive on small VPS/ARM hosts without visible pixelation.
-        rfb.qualityLevel = 5;
-        rfb.compressionLevel = 1;
+        // Apply the user's saved live settings (defaults: quality 5, compression 1).
+        const initialClientSettings = loadVncClientSettings();
+        rfb.qualityLevel = initialClientSettings.quality;
+        rfb.compressionLevel = initialClientSettings.compression;
 
         rfb.addEventListener("connect", () => {
           if (cancelled) return;
@@ -626,6 +647,16 @@ export function ProfileViewer({
             <ClipboardCopy className="h-3.5 w-3.5" />
           </button>
           <button
+            data-testid="toggle-stream-quality"
+            onClick={() => setQualityPanelOpen((v) => !v)}
+            className={`p-1 ${qualityPanelOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+            title={t("Stream quality")}
+            aria-label={t("Stream quality")}
+            aria-pressed={qualityPanelOpen}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </button>
+          <button
             onClick={toggleFullscreen}
             className="text-ink-muted hover:text-ink-2 p-2 sm:p-1"
             title={t(fullscreen || pseudoFullscreen ? "Exit fullscreen" : "Fullscreen")}
@@ -647,6 +678,99 @@ export function ProfileViewer({
         onDrop={onDrop}
       >
         <div ref={containerRef} className="vnc-touch absolute inset-0 bg-[var(--canvas)] overflow-hidden" />
+        {qualityPanelOpen && (
+          <div
+            data-testid="stream-quality-panel"
+            className={`absolute ${fullscreen || pseudoFullscreen ? "top-14" : "top-3"} right-2 z-40 w-72 max-w-[calc(100%-1rem)] rounded-md border border-border bg-surface-2/95 p-3 shadow-none`}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-ink-2">{t("Stream quality")}</span>
+              <button
+                type="button"
+                onClick={() => setQualityPanelOpen(false)}
+                className="p-0.5 text-ink-muted hover:text-ink-2"
+                title={t("Close")}
+                aria-label={t("Close")}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="mb-2 text-[11px] leading-snug text-ink-muted">
+              {t("Applies immediately to this viewer and is remembered on this device.")}
+            </p>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {VNC_CLIENT_PRESETS.map((preset) => {
+                const active = matchVncClientPreset(clientSettings) === preset.key;
+                return (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    data-testid={`vnc-client-preset-${preset.key}`}
+                    aria-pressed={active}
+                    className={`rounded border px-2 py-1 text-[11px] ${
+                      active
+                        ? "border-accent text-accent"
+                        : "border-border text-ink-muted hover:text-ink-2"
+                    }`}
+                    onClick={() => setClientSettings({ ...preset.settings })}
+                  >
+                    {t(preset.label)}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="label" htmlFor="vnc-client-quality">{t("Picture quality")}</label>
+                  <span className="text-[11px] tabular-nums text-ink-dim">{clientSettings.quality}</span>
+                </div>
+                <input
+                  id="vnc-client-quality"
+                  data-testid="vnc-client-quality"
+                  type="range"
+                  min={0}
+                  max={9}
+                  step={1}
+                  value={clientSettings.quality}
+                  onChange={(e) =>
+                    setClientSettings((prev) =>
+                      normalizeVncClientSettings({ ...prev, quality: Number(e.target.value) }),
+                    )
+                  }
+                  className="w-full"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="label" htmlFor="vnc-client-compression">{t("Compression effort")}</label>
+                  <span className="text-[11px] tabular-nums text-ink-dim">{clientSettings.compression}</span>
+                </div>
+                <input
+                  id="vnc-client-compression"
+                  data-testid="vnc-client-compression"
+                  type="range"
+                  min={0}
+                  max={9}
+                  step={1}
+                  value={clientSettings.compression}
+                  onChange={(e) =>
+                    setClientSettings((prev) =>
+                      normalizeVncClientSettings({ ...prev, compression: Number(e.target.value) }),
+                    )
+                  }
+                  className="w-full"
+                />
+                <p className="mt-1 text-[11px] leading-snug text-ink-muted">
+                  {t("Lower compression is faster but uses more bandwidth.")}
+                </p>
+              </div>
+            </div>
+            <p className="mt-2 border-t border-border pt-2 text-[11px] leading-snug text-ink-muted">
+              {t("Server frame rate and dynamic quality can be changed in profile settings; restart the browser to apply.")}
+            </p>
+          </div>
+        )}
         {textInputOpen && (
           <div
             data-testid="ime-input-panel"
@@ -810,6 +934,17 @@ export function ProfileViewer({
                   }}
                 >
                   <Languages className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="floating-quality-toggle"
+                  className={`rounded-full p-1.5 ${qualityPanelOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+                  title={t("Stream quality")}
+                  aria-label={t("Stream quality")}
+                  aria-pressed={qualityPanelOpen}
+                  onClick={() => setQualityPanelOpen((v) => !v)}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
                 </button>
                 <button
                   type="button"

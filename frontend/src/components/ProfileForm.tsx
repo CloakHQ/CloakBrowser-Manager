@@ -30,6 +30,12 @@ const RESOLUTION_PRESETS: Record<string, { width: number; height: number }> = {
   "1280 × 720 (720p)": { width: 1280, height: 720 },
 };
 
+const VNC_SERVER_PRESETS = [
+  { key: "responsive", label: "Responsive", fps: 20, min: 1, max: 4 },
+  { key: "balanced", label: "Balanced", fps: 30, min: 3, max: 6 },
+  { key: "quality", label: "High quality", fps: 60, min: 6, max: 9 },
+] as const;
+
 const TAG_COLORS = [
   "#6366f1", // indigo
   "#22c55e", // green
@@ -49,6 +55,9 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
     name: "",
     screen_width: 1920,
     screen_height: 1080,
+    vnc_fps: 30,
+    vnc_quality_min: 3,
+    vnc_quality_max: 6,
     gpu_family: "auto",
     humanize: false,
     human_preset: "default",
@@ -102,6 +111,9 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
         locale: profile.locale,
         screen_width: profile.screen_width,
         screen_height: profile.screen_height,
+        vnc_fps: profile.vnc_fps ?? 30,
+        vnc_quality_min: profile.vnc_quality_min ?? 3,
+        vnc_quality_max: profile.vnc_quality_max ?? 6,
         gpu_family: profile.gpu_family,
         humanize: profile.humanize,
         human_preset: profile.human_preset,
@@ -589,6 +601,116 @@ export function ProfileForm({ profile, hostOs, viewerMode, onSave, onDelete, onR
             </div>
           </div>
         </section>
+
+        {/* VNC stream encoding */}
+        {viewerMode === "vnc" && (
+          <section data-testid="vnc-stream-settings">
+            <h3 className="text-[13px] font-semibold text-ink-2 mb-3">{t("VNC Stream")}</h3>
+            <div className="space-y-3">
+              <p className="text-xs text-ink-muted">
+                {t("Tune encoding for this profile. Frame rate and dynamic quality take effect the next time the browser starts.")}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {VNC_SERVER_PRESETS.map((preset) => {
+                  const active =
+                    form.vnc_fps === preset.fps &&
+                    form.vnc_quality_min === preset.min &&
+                    form.vnc_quality_max === preset.max;
+                  return (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      data-testid={`vnc-server-preset-${preset.key}`}
+                      aria-pressed={active}
+                      className={`rounded border px-2.5 py-1 text-xs ${
+                        active
+                          ? "border-accent text-accent"
+                          : "border-border text-ink-muted hover:text-ink-2"
+                      }`}
+                      onClick={() => {
+                        setForm((prev) => ({
+                          ...prev,
+                          vnc_fps: preset.fps,
+                          vnc_quality_min: preset.min,
+                          vnc_quality_max: preset.max,
+                        }));
+                      }}
+                    >
+                      {t(preset.label)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="label" htmlFor="vnc-fps">{t("Frame rate (FPS)")}</label>
+                  <span className="text-xs tabular-nums text-ink-dim">{form.vnc_fps ?? 30}</span>
+                </div>
+                <input
+                  id="vnc-fps"
+                  data-testid="vnc-fps"
+                  type="range"
+                  min={5}
+                  max={60}
+                  step={5}
+                  value={form.vnc_fps ?? 30}
+                  onChange={(e) => set("vnc_fps", Number(e.target.value))}
+                  className="w-full"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="label" htmlFor="vnc-qmin">{t("Dynamic quality minimum")}</label>
+                    <span className="text-xs tabular-nums text-ink-dim">{form.vnc_quality_min ?? 3}</span>
+                  </div>
+                  <input
+                    id="vnc-qmin"
+                    data-testid="vnc-quality-min"
+                    type="range"
+                    min={0}
+                    max={9}
+                    step={1}
+                    value={form.vnc_quality_min ?? 3}
+                    onChange={(e) => {
+                      const min = Number(e.target.value);
+                      setForm((prev) => ({
+                        ...prev,
+                        vnc_quality_min: min,
+                        vnc_quality_max: Math.max(prev.vnc_quality_max ?? 6, min),
+                      }));
+                    }}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="label" htmlFor="vnc-qmax">{t("Dynamic quality maximum")}</label>
+                    <span className="text-xs tabular-nums text-ink-dim">{form.vnc_quality_max ?? 6}</span>
+                  </div>
+                  <input
+                    id="vnc-qmax"
+                    data-testid="vnc-quality-max"
+                    type="range"
+                    min={0}
+                    max={9}
+                    step={1}
+                    value={form.vnc_quality_max ?? 6}
+                    onChange={(e) => {
+                      const max = Number(e.target.value);
+                      setForm((prev) => ({
+                        ...prev,
+                        vnc_quality_max: max,
+                        vnc_quality_min: Math.min(prev.vnc_quality_min ?? 3, max),
+                      }));
+                    }}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* Behavior */}
         <section>

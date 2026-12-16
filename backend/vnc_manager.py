@@ -56,6 +56,9 @@ class VNCManager:
         ws_port: int,
         width: int = 1920,
         height: int = 1080,
+        fps: int | None = None,
+        quality_min: int | None = None,
+        quality_max: int | None = None,
     ) -> subprocess.Popen:
         """Start Xvnc (KasmVNC) on the given display."""
         self._require_enabled()
@@ -79,9 +82,21 @@ class VNCManager:
         # the CPU and makes pointer movement feel stuck. 30 fps + quality 3-6
         # is visually close for browser UI while halving encode work and
         # bandwidth. Override with env vars for slow/fast hosts.
-        frame_rate = env_int("CLOAK_VNC_FPS", 30, 5, 60)
-        quality_min = env_int("CLOAK_VNC_QUALITY_MIN", 3, 0, 9)
-        quality_max = env_int("CLOAK_VNC_QUALITY_MAX", 6, 0, 9)
+        def clamp(value: int | None, default: int, lo: int, hi: int) -> int:
+            if value is None:
+                return default
+            try:
+                return max(lo, min(hi, int(value)))
+            except (TypeError, ValueError):
+                return default
+
+        frame_rate = clamp(fps, env_int("CLOAK_VNC_FPS", 30, 5, 60), 5, 60)
+        quality_min = clamp(
+            quality_min, env_int("CLOAK_VNC_QUALITY_MIN", 3, 0, 9), 0, 9
+        )
+        quality_max = clamp(
+            quality_max, env_int("CLOAK_VNC_QUALITY_MAX", 6, 0, 9), 0, 9
+        )
         if quality_min > quality_max:
             quality_min, quality_max = quality_max, quality_min
         rect_threads = env_int("CLOAK_VNC_THREADS", 2, 1, 16)

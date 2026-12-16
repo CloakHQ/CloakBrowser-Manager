@@ -43,6 +43,9 @@ export interface Profile {
   locale: string | null;
   screen_width: number;
   screen_height: number;
+  vnc_fps: number;
+  vnc_quality_min: number;
+  vnc_quality_max: number;
   gpu_family: "auto" | "nvidia" | "intel";
   humanize: boolean;
   human_preset: string;
@@ -91,6 +94,9 @@ export interface ProfileCreateData {
   locale?: string | null;
   screen_width?: number;
   screen_height?: number;
+  vnc_fps?: number;
+  vnc_quality_min?: number;
+  vnc_quality_max?: number;
   gpu_family?: "auto" | "nvidia" | "intel";
   humanize?: boolean;
   human_preset?: string;

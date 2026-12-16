@@ -13,6 +13,9 @@ function profile(status: Profile["status"]): Profile {
     locale: null,
     screen_width: 1920,
     screen_height: 1080,
+    vnc_fps: 30,
+    vnc_quality_min: 3,
+    vnc_quality_max: 6,
     gpu_family: "auto",
     humanize: false,
     human_preset: "default",
@@ -99,5 +102,33 @@ describe("ProfileForm duplicate split button", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /With browser state/ }));
     expect(onDuplicate).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+
+describe("ProfileForm VNC stream settings", () => {
+  it("applies stream presets and submits the values", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ProfileForm
+        profile={profile("stopped")}
+        hostOs="linux"
+        viewerMode="vnc"
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("vnc-server-preset-responsive"));
+    fireEvent.change(screen.getByTestId("vnc-fps"), { target: { value: "45" } });
+    fireEvent.change(screen.getByTestId("vnc-quality-min"), { target: { value: "4" } });
+
+    fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      vnc_fps: 45,
+      vnc_quality_min: 4,
+      vnc_quality_max: 4,
+    });
   });
 });

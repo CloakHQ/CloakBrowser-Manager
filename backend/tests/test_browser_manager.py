@@ -293,6 +293,9 @@ def _launch_profile(tmp_path: Path) -> dict:
         "user_data_dir": str(user_data_dir),
         "screen_width": 1920,
         "screen_height": 1080,
+        "vnc_fps": 20,
+        "vnc_quality_min": 2,
+        "vnc_quality_max": 5,
         "launch_args": [],
     }
 
@@ -388,6 +391,13 @@ async def test_docker_launch_keeps_vnc_display(monkeypatch, tmp_path: Path, tmp_
     assert running.display == 100
     assert running.ws_port == 6100
     manager.vnc.start_vnc.assert_awaited_once()
+    assert manager.vnc.start_vnc.await_args.kwargs == {
+        "width": 1920,
+        "height": 1080,
+        "fps": 20,
+        "quality_min": 2,
+        "quality_max": 5,
+    }
     context.add_init_script.assert_awaited_once()
     options = launch.await_args.kwargs
     assert options["env"]["DISPLAY"] == ":100"
