@@ -396,6 +396,19 @@ def _scan_kasmvnc_clipboard(data: bytes) -> tuple[str, int, str | None]:
 _CLIP_MIME_PREFIX_RE = re.compile(rb"^[A-Za-z0-9!#$&^_.+;=/\- ]*$")
 
 
+# Cheap pre-filter for an embedded BinaryClipboard message. Compressed
+# FramebufferUpdate payloads contain 0xB4 roughly once per 256 bytes; scanning
+# for every 0xB4 in Python (and checking mime at each hit) made the proxy spend
+# milliseconds per 1080p frame, stalling VNC. Requiring the full structure
+# (0xB4, count 1..8, 4 flags bytes, mime_len, printable "type/subtype") inside
+# one C-level regex makes ordinary pixel data effectively never match.
+_EMBEDDED_CLIP_HINT_RE = re.compile(
+    rb"\xb4[\x01-\x08].{4}(?P<mime_len>.)"
+    rb"(?P<mime>[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+;=/\- ]*)",
+    re.DOTALL,
+)
+
+
 def _find_embedded_clipboard(data: bytes) -> int | None:
     """Find a clipboard message that starts in the middle of a frame.
 
@@ -404,16 +417,19 @@ def _find_embedded_clipboard(data: bytes) -> int | None:
     the end of the frame (or continue into the next one). To avoid mistaking pixel
     data for it, the first entry's mime type must be fully present and valid.
     """
-    pos = data.find(b"\xb4", 1)
-    while pos != -1:
-        if pos + 7 <= len(data) and 1 <= data[pos + 1] <= 8:
-            mime_len = data[pos + 6]
-            end = pos + 7 + mime_len
-            if mime_len >= 3 and end + 4 <= len(data) and _CLIP_MIME_RE.match(data[pos + 7:end]):
-                status, length, _ = _scan_kasmvnc_clipboard(data[pos:])
-                if status == _CLIP_PARTIAL or (status == _CLIP_OK and pos + length == len(data)):
-                    return pos
-        pos = data.find(b"\xb4", pos + 1)
+    if b"\xb4" not in data:
+        return None
+    for match in _EMBEDDED_CLIP_HINT_RE.finditer(data, 1):
+        mime_len = match.group("mime_len")[0]
+        mime = match.group("mime")
+        if mime_len < 3 or mime_len != len(mime):
+            continue
+        pos = match.start()
+        if pos + 7 + mime_len + 4 > len(data):
+            continue
+        status, length, _ = _scan_kasmvnc_clipboard(data[pos:])
+        if status == _CLIP_PARTIAL or (status == _CLIP_OK and pos + length == len(data)):
+            return pos
     return None
 
 
@@ -1807,9 +1823,12 @@ async def vnc_proxy(websocket: WebSocket, profile_id: str):
                 try:
                     while True:
                         try:
-                            msg = await asyncio.wait_for(
-                                vnc_ws.recv(), _CLIP_PARTIAL_TIMEOUT if pending else None,
-                            )
+                            if pending:
+                                msg = await asyncio.wait_for(
+                                    vnc_ws.recv(), _CLIP_PARTIAL_TIMEOUT,
+                                )
+                            else:
+                                msg = await vnc_ws.recv()
                         except asyncio.TimeoutError:
                             # The rest never came; release what was held so the stream can't stall.
                             logger.warning("VNC proxy [v->c]: flushing %d held bytes after timeout", len(pending))

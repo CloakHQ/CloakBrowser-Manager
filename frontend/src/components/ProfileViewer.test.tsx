@@ -65,6 +65,8 @@ describe("ProfileViewer noVNC integration", () => {
     expect(options).toEqual({ wsProtocols: ["binary"] });
     expect(rfb.scaleViewport).toBe(true);
     expect(rfb.resizeSession).toBe(false);
+    expect(rfb.qualityLevel).toBe(5);
+    expect(rfb.compressionLevel).toBe(1);
     expect(showDotCursor).toHaveBeenCalledWith(true);
   });
 

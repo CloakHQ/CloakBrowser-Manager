@@ -571,6 +571,11 @@ class BrowserManager:
             extra_args += user_launch_args
             if self.runtime.viewer_mode == "vnc":
                 extra_args += _vnc_window_args(profile, user_launch_args)
+                # Docker's default 64 MB /dev/shm is tiny for a full 1080p
+                # Chromium; exhausting it stalls renderer frames and can freeze
+                # pages. Route shared memory through /tmp instead.
+                if "--disable-dev-shm-usage" not in extra_args:
+                    extra_args.append("--disable-dev-shm-usage")
             extra_args.append("--remote-debugging-address=127.0.0.1")
             # Reopen the tabs the user had open when the profile was last stopped.
             # Chrome's persistent session is saved on disk but only restored when told to.

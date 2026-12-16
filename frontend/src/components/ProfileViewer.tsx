@@ -165,6 +165,12 @@ export function ProfileViewer({
         rfb.scaleViewport = true;
         rfb.resizeSession = false;
         rfb.showDotCursor = true;
+        // noVNC defaults (quality 6, compression 2) are tuned for LAN quality.
+        // KasmVNC encodes each changed rectangle in software, so a slightly
+        // lower quality and minimal zlib/compress effort keeps browser UIs
+        // responsive on small VPS/ARM hosts without visible pixelation.
+        rfb.qualityLevel = 5;
+        rfb.compressionLevel = 1;
 
         rfb.addEventListener("connect", () => {
           if (cancelled) return;

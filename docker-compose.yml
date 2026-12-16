@@ -15,6 +15,8 @@ services:
         APT_MIRROR: ${APT_MIRROR:-}
         APT_SECURITY_MIRROR: ${APT_SECURITY_MIRROR:-}
     image: ${MANAGER_IMAGE:-cloakbrowser-manager:latest}
+    # Chromium needs more than Docker's 64 MB default /dev/shm for 1080p pages.
+    shm_size: "1gb"
     # Default: loopback only. Set MANAGER_BIND_IP=0.0.0.0 (or a LAN IP) in
     # .env to expose on the network; pair it with AUTH_TOKEN + ALLOWED_HOSTS.
     ports:
