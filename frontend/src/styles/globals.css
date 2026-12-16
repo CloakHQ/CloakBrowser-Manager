@@ -297,3 +297,13 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Built-in full keyboard: key height follows the 3:2 geometry from the
+   ubuntu-on-android VncActivity (height = column width x 2/3). */
+.mobile-kb {
+  container-type: inline-size;
+}
+.mobile-kb-key {
+  height: calc(100cqw / var(--kb-cols, 15) * 0.6667);
+  font-size: clamp(9px, calc(100cqw / var(--kb-cols, 15) * 0.34), 15px);
+}

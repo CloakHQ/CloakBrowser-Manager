@@ -225,21 +225,24 @@ describe("ProfileViewer noVNC integration", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith("profile-1", "中文"));
     spy.mockRestore();
   });
-  it("mobile key bar sends special keys and supports a sticky modifier", async () => {
+  it("built-in mobile keyboard opens from the toolbar and sends special keys with a sticky modifier", async () => {
     renderViewer();
     await waitFor(() => expect(created).toHaveBeenCalledOnce());
     const rfb = created.mock.calls[0][0];
 
-    fireEvent.click(screen.getByRole("button", { name: "Esc" }));
+    expect(screen.queryByTestId("mobile-keyboard")).toBeNull();
+    fireEvent.click(screen.getByTestId("toggle-builtin-keyboard"));
+    expect(screen.getByTestId("mobile-keyboard")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "ESC" }));
     expect(rfb.sendKey).toHaveBeenCalledWith(0xff1b, "Escape", true);
     expect(rfb.sendKey).toHaveBeenCalledWith(0xff1b, "Escape", false);
 
     rfb.sendKey.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Ctrl" }));
-    fireEvent.click(screen.getByRole("button", { name: "→" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "CTRL" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "RIGHT" }));
     expect(rfb.sendKey).toHaveBeenNthCalledWith(1, 0xffe3, "ControlLeft", true);
     expect(rfb.sendKey).toHaveBeenNthCalledWith(4, 0xffe3, "ControlLeft", false);
-    // Modifier is one-shot: released after the key.
-    expect(screen.getByRole("button", { name: "Ctrl" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getAllByRole("button", { name: "CTRL" })[0].getAttribute("aria-pressed")).toBe("false");
   });
 });

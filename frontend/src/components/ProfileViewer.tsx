@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardCopy, Keyboard, Loader2, Maximize2, Minimize2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, ClipboardCopy, Keyboard, Languages, Loader2, Maximize2, Minimize2, X } from "lucide-react";
 import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
 import { ProfileFilesButton, useProfileFiles } from "./ProfileFiles";
 import { useI18n } from "../lib/i18n";
+import { MobileKeyboard } from "./MobileKeyboard";
 
 interface ProfileViewerProps {
   profileId: string;
@@ -18,17 +19,6 @@ interface ProfileViewerProps {
 // X11 keysym for V key (Ctrl is already held in VNC by the time we intercept)
 const XK_v = 0x0076;
 
-// Keys for the touch keys bar (phones have no hardware Esc/Tab/arrows/Ctrl).
-const XK_ESC = 0xff1b;
-const XK_TAB = 0xff09;
-const XK_BACKSPACE = 0xff08;
-const XK_ENTER = 0xff0d;
-const XK_LEFT = 0xff51;
-const XK_UP = 0xff52;
-const XK_RIGHT = 0xff53;
-const XK_DOWN = 0xff54;
-const XK_CTRL = 0xffe3;
-const XK_ALT = 0xffe9;
 
 // When data-URI CSS cursors are unavailable (touch devices, some webviews)
 // noVNC draws the remote cursor on a position:fixed canvas appended to
@@ -78,8 +68,7 @@ export function ProfileViewer({
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
-  const [stickyCtrl, setStickyCtrl] = useState(false);
-  const [stickyAlt, setStickyAlt] = useState(false);
+  const [builtInKeyboardOpen, setBuiltInKeyboardOpen] = useState(false);
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
   const [dragging, setDragging] = useState(false);
   const [textInputOpen, setTextInputOpen] = useState(false);
@@ -369,23 +358,6 @@ export function ProfileViewer({
     }
   };
 
-  const sendVncKey = (keysym: number, code: string) => {
-    const rfb = rfbRef.current;
-    if (!rfb) return;
-    try {
-      if (stickyCtrl) rfb.sendKey(XK_CTRL, "ControlLeft", true);
-      if (stickyAlt) rfb.sendKey(XK_ALT, "AltLeft", true);
-      rfb.sendKey(keysym, code, true);
-      rfb.sendKey(keysym, code, false);
-      if (stickyAlt) rfb.sendKey(XK_ALT, "AltLeft", false);
-      if (stickyCtrl) rfb.sendKey(XK_CTRL, "ControlLeft", false);
-    } catch (err) {
-      console.debug("[vnc] sendKey failed:", err);
-    }
-    setStickyCtrl(false);
-    setStickyAlt(false);
-  };
-
   const toggleFullscreen = () => {
     if (pseudoFullscreen) {
       setPseudoFullscreen(false);
@@ -419,6 +391,15 @@ export function ProfileViewer({
       restoreVncCursor();
     };
   }, []);
+
+  // The docked keyboard changes the stage height without a window resize;
+  // noVNC only re-fits its viewport when it hears one, so nudge it.
+  useEffect(() => {
+    const notify = () => window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    notify();
+    window.addEventListener("orientationchange", notify);
+    return () => window.removeEventListener("orientationchange", notify);
+  }, [builtInKeyboardOpen]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -467,11 +448,19 @@ export function ProfileViewer({
             onClearError={files.clearError}
           />
           <button
+            data-testid="toggle-builtin-keyboard"
+            onClick={() => setBuiltInKeyboardOpen((v) => !v)}
+            className={`p-1 ${builtInKeyboardOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+            title={t("Built-in keyboard")}
+          >
+            <Keyboard className="h-3.5 w-3.5" />
+          </button>
+          <button
             onClick={() => { setTextInputOpen((v) => !v); setImeError(null); }}
             className={`p-1 ${textInputOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
             title={t("Open text input")}
           >
-            <Keyboard className="h-3.5 w-3.5" />
+            <Languages className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={toggleClipboardSync}
@@ -490,50 +479,6 @@ export function ProfileViewer({
         </div>
       </div>
 
-      {/* Touch keys bar: only on phones/tablets where there is no hardware keyboard */}
-      <div
-        data-testid="vnc-mobile-keys"
-        className="flex md:hidden items-center gap-1 overflow-x-auto border-b border-border bg-surface-1 px-2 py-1.5"
-      >
-        <button
-          type="button"
-          className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs ${stickyCtrl ? "border-accent bg-accent text-onaccent" : "border-border text-ink"}`}
-          aria-pressed={stickyCtrl}
-          onClick={() => { setStickyCtrl((v) => !v); setStickyAlt(false); }}
-        >
-          {t("Ctrl")}
-        </button>
-        <button
-          type="button"
-          className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs ${stickyAlt ? "border-accent bg-accent text-onaccent" : "border-border text-ink"}`}
-          aria-pressed={stickyAlt}
-          onClick={() => { setStickyAlt((v) => !v); setStickyCtrl(false); }}
-        >
-          {t("Alt")}
-        </button>
-        {(stickyCtrl || stickyAlt) && (
-          <span className="shrink-0 text-[11px] text-accent">{t("Modifier ready — tap a key")}</span>
-        )}
-        {([
-          ["Esc", XK_ESC, "Escape"],
-          ["Tab", XK_TAB, "Tab"],
-          ["←", XK_LEFT, "ArrowLeft"],
-          ["↑", XK_UP, "ArrowUp"],
-          ["↓", XK_DOWN, "ArrowDown"],
-          ["→", XK_RIGHT, "ArrowRight"],
-          ["Backspace", XK_BACKSPACE, "Backspace"],
-          ["Enter", XK_ENTER, "Enter"],
-        ] as const).map(([label, keysym, code]) => (
-          <button
-            key={code}
-            type="button"
-            className="shrink-0 rounded-md border border-border px-2.5 py-1.5 text-xs text-ink"
-            onClick={() => sendVncKey(keysym, code)}
-          >
-            {t(label)}
-          </button>
-        ))}
-      </div>
 
       {/* VNC canvas container, doubling as a drop target for file uploads */}
       <div
@@ -666,6 +611,24 @@ export function ProfileViewer({
           </div>
         )}
       </div>
+
+      {builtInKeyboardOpen && (
+        <MobileKeyboard
+          sendKey={(keysym, code, down) => {
+            try {
+              rfbRef.current?.sendKey(keysym, code, down);
+            } catch (err) {
+              console.debug("[vnc] sendKey failed:", err);
+            }
+          }}
+          onSwitchToIme={() => {
+            setBuiltInKeyboardOpen(false);
+            setTextInputOpen(true);
+            setImeError(null);
+          }}
+          onClose={() => setBuiltInKeyboardOpen(false)}
+        />
+      )}
     </div>
   );
 }
