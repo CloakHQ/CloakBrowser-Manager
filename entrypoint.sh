@@ -23,4 +23,7 @@ cd /app
 echo ""
 echo "  CloakBrowser Manager running at http://localhost:8080"
 echo ""
-exec uvicorn backend.main:app --host 0.0.0.0 --port 8080 --log-level warning
+# Keepalive tuned for busy VNC streams: uvicorn's 20s/20s defaults drop healthy
+# sessions under load (see app_entry.py, keep the values in sync).
+exec uvicorn backend.main:app --host 0.0.0.0 --port 8080 --log-level warning \
+    --ws-ping-interval 60 --ws-ping-timeout 120

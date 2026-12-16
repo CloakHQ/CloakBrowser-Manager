@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The launch button survives a page reload.** It is now derived from the server's state, so a reload mid-launch shows "Starting…" instead of a clickable Launch.
 
 ### Fixed
+- **A VNC drop no longer kicks you back to the edit page while the browser is still running.** The viewer used to treat any WebSocket close as "the profile stopped" and immediately returned to the edit view, losing the session view for a simple network blip. It now asks the server: if the profile is still `running`, it shows a "reconnecting" overlay and reopens the stream with backoff (1s, 2s, 4s, then every 8s); only a profile that really stopped returns to the edit page.
+- **WebSocket keepalive is relaxed from uvicorn's 20s/20s defaults to 60s ping / 120s pong timeout**, in both the embedded desktop server (`app_entry.py`) and the Docker entrypoint, so a busy KasmVNC stream is not cut mid-session.
+- **Per-frame RFB filter size summaries are logged at DEBUG instead of INFO.** Pointer events grow from 6 to 11 bytes on every frame, so the old INFO line fired on nearly every mouse event and could fill the rotating log in minutes.
+### Fixed
 - **The browser window fills the VNC screen instead of sitting in a corner.** KasmVNC runs without a window manager, so Chromium's `--start-maximized` hint was never applied: on a 1920×1080 profile the window opened at about 945×939 and most of the viewer stayed black, even in fullscreen. In VNC mode the launch now passes `--window-size=<screen_width>,<screen_height>` and `--window-position=0,0` unless the profile's launch arguments already set a geometry.
 
 ### Changed

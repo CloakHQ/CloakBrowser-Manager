@@ -579,8 +579,10 @@ def _filter_rfb_client_messages(data: bytes) -> bytes:
             # Extension type (150, 248, etc.) — skip but continue parsing
             _log.debug("RFB filter: SKIP extension type=%d len=%d at offset=%d (msg #%d in frame)", msg_type, msg_len, offset, msg_idx)
         offset += msg_len
+    # PointerEvents always grow 6 -> 11 bytes, so the lengths differ on almost
+    # every frame; keep this at DEBUG or a real mouse fills the log in minutes.
     if len(result) != len(data):
-        _log.info("RFB filter: input=%d output=%d (delta %+d bytes)", len(data), len(result), len(result) - len(data))
+        _log.debug("RFB filter: input=%d output=%d (delta %+d bytes)", len(data), len(result), len(result) - len(data))
     return bytes(result)
 
 

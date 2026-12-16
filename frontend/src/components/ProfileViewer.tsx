@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, ClipboardCopy, Loader2, Maximize2, Minimize2, X } from "lucide-react";
-import { api } from "../lib/api";
+import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
 import { ProfileFilesButton, useProfileFiles } from "./ProfileFiles";
@@ -31,6 +31,7 @@ export function ProfileViewer({
   const stageRef = useRef<HTMLDivElement>(null);
   const rfbRef = useRef<any>(null);
   const [connected, setConnected] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [clipboardSync, setClipboardSync] = useState(initialClipboardSync);
@@ -72,8 +73,26 @@ export function ProfileViewer({
   useEffect(() => {
     let rfb: any = null;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    function releaseCanvas(callDisconnect: boolean) {
+      if (rfb && callDisconnect) {
+        try {
+          rfb.disconnect();
+        } catch (err) {
+          console.debug("[vnc] disconnect cleanup failed:", err);
+        }
+      }
+      rfb = null;
+      rfbRef.current = null;
+      // noVNC appends its canvas to the container and leaves it there after a
+      // disconnect; a reconnect must start from an empty container.
+      containerRef.current?.replaceChildren();
+    }
 
     async function connect() {
+      if (cancelled) return;
       try {
         // Import noVNC dynamically
         const { default: RFB } = await import("@novnc/novnc");
@@ -93,14 +112,16 @@ export function ProfileViewer({
         rfb.showDotCursor = true;
 
         rfb.addEventListener("connect", () => {
-          if (!cancelled) setConnected(true);
+          if (cancelled) return;
+          attempt = 0;
+          setConnected(true);
+          setReconnecting(false);
         });
 
         rfb.addEventListener("disconnect", () => {
-          if (!cancelled) {
-            setConnected(false);
-            onDisconnect();
-          }
+          if (cancelled) return;
+          setConnected(false);
+          void connectionLost();
         });
 
         rfb.addEventListener("securityfailure", (e: any) => {
@@ -113,18 +134,39 @@ export function ProfileViewer({
       }
     }
 
-    connect();
+    // A dropped socket used to bounce the user straight back to the edit view,
+    // even when the browser was still running. Only leave the viewer when the
+    // profile really stopped; otherwise reconnect behind an overlay with
+    // exponential backoff (1s, 2s, 4s, then every 8s).
+    async function connectionLost() {
+      releaseCanvas(false);
+      if (cancelled) return;
+      let running = true;
+      try {
+        running = profileState(await api.getProfile(profileId)) === "running";
+      } catch {
+        // Could not ask the server (restarting, network blip): keep trying.
+      }
+      if (cancelled) return;
+      if (!running) {
+        onDisconnect();
+        return;
+      }
+      setReconnecting(true);
+      const delay = Math.min(8000, 1000 * 2 ** Math.min(attempt, 3));
+      attempt += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void connect();
+      }, delay);
+    }
+
+    void connect();
 
     return () => {
       cancelled = true;
-      if (rfb) {
-        try {
-          rfb.disconnect();
-        } catch (err) {
-          console.debug("[vnc] disconnect cleanup failed:", err);
-        }
-      }
-      rfbRef.current = null;
+      if (retryTimer) clearTimeout(retryTimer);
+      releaseCanvas(true);
     };
   }, [profileId, onDisconnect]);
 
@@ -304,9 +346,9 @@ export function ProfileViewer({
       {/* Toolbar */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-surface-1 border-b border-border">
         <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "bg-yellow-400 animate-pulse"}`} />
+          <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : reconnecting ? "bg-amber-400 animate-pulse" : "bg-yellow-400 animate-pulse"}`} />
           <span className="text-xs text-gray-400">
-            {connected ? "Connected" : "Connecting..."}
+            {connected ? "Connected" : reconnecting ? "Reconnecting..." : "Connecting..."}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -350,6 +392,18 @@ export function ProfileViewer({
         onDrop={onDrop}
       >
         <div ref={containerRef} className="absolute inset-0 bg-black overflow-hidden" />
+        {reconnecting && (
+          <div
+            role="status"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/75 text-center"
+          >
+            <Loader2 className="h-5 w-5 animate-spin text-accent" />
+            <p className="text-sm text-gray-200">Connection lost — reconnecting...</p>
+            <p className="text-xs text-gray-500">
+              The browser is still running. The view resumes on its own.
+            </p>
+          </div>
+        )}
         {/* Transfer feedback lives here, not in the panel: a drop must not look like it
             reached the web page just because the panel happens to be closed. */}
         {files.transfers.length > 0 && (
