@@ -5,8 +5,8 @@
 #     scripts/fetch-binary.sh), so the container never reaches cloakbrowser.dev
 #   * entrypoint.sh seeds the data dir and keeps /opt read-only
 
-ARG NODE_IMAGE=node:24.22.2-slim
-ARG PYTHON_IMAGE=python:3.12-slim
+ARG NODE_IMAGE=docker.m.daocloud.io/library/node:24.22.2-slim
+ARG PYTHON_IMAGE=docker.m.daocloud.io/library/python:3.12-slim
 
 # Stage 1: Build React frontend
 FROM ${NODE_IMAGE} AS frontend-builder
