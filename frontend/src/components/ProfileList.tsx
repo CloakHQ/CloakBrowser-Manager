@@ -73,8 +73,8 @@ function filterButtonClass(active: boolean): string {
     "shrink-0 rounded-full border px-2 py-1 text-[11px] font-medium transition-colors",
     "focus:outline-none focus:ring-1 focus:ring-accent/50",
     active
-      ? "border-accent bg-accent text-white"
-      : "border-border bg-surface-2 text-gray-400 hover:bg-surface-3 hover:text-gray-200",
+      ? "border-accent bg-accent text-onaccent"
+      : "border-border bg-surface-2 text-ink-dim hover:bg-surface-3 hover:text-ink",
   ].join(" ");
 }
 
@@ -106,7 +106,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
           {profile.tags.map((t) => (
             <span
               key={t.tag}
-              className="shrink-0 max-w-24 truncate text-[10px] px-1.5 py-0.5 rounded-full bg-surface-4 text-gray-400"
+              className="shrink-0 max-w-24 truncate text-[10px] px-1.5 py-0.5 rounded-full bg-surface-4 text-ink-dim"
               style={t.color ? { backgroundColor: `${t.color}20`, color: t.color } : undefined}
               title={t.tag}
             >
@@ -114,7 +114,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
             </span>
           ))}
           {profile.notes && (
-            <span className="min-w-0 truncate text-xs text-gray-500" title={profile.notes}>
+            <span className="min-w-0 truncate text-xs text-ink-muted" title={profile.notes}>
               {profile.notes}
             </span>
           )}
@@ -211,13 +211,13 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
           <h1 className="text-sm font-semibold tracking-tight">CloakBrowser Manager</h1>
         </div>
         {runningCount > 0 && (
-          <div className="text-xs text-gray-500 mb-3">
+          <div className="text-xs text-ink-muted mb-3">
             {runningCount} running
           </div>
         )}
         {/* Search */}
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted" />
           <input
             type="text"
             placeholder="Search profiles..."
@@ -273,7 +273,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
       {/* Profile list */}
       <div className="flex-1 overflow-y-auto p-2">
         {filtered.length === 0 && (
-          <div className="text-center text-gray-500 text-xs py-8">
+          <div className="text-center text-ink-muted text-xs py-8">
             {profiles.length === 0 ? "No profiles yet" : "No matches"}
           </div>
         )}

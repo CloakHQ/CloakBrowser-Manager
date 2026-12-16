@@ -16,14 +16,14 @@ interface Look {
 
 // starting / stopping are transitional: the browser is neither up nor idle yet,
 // which is exactly the distinction the two-value API used to hide.
-const IDLE: Look = { color: "bg-gray-500", title: "stopped", effect: "none" };
+const IDLE: Look = { color: "bg-ink-muted", title: "stopped", effect: "none" };
 
 const LOOKS: Record<string, Look> = {
-  running: { color: "bg-emerald-400", title: "running", effect: "ping" },
-  starting: { color: "bg-amber-400", title: "starting", effect: "pulse" },
-  stopping: { color: "bg-sky-400", title: "stopping", effect: "pulse" },
+  running: { color: "bg-ok", title: "running", effect: "ping" },
+  starting: { color: "bg-warn", title: "starting", effect: "pulse" },
+  stopping: { color: "bg-info", title: "stopping", effect: "pulse" },
   stopped: IDLE,
-  error: { color: "bg-red-500", title: "error — see the launch message", effect: "none" },
+  error: { color: "bg-err", title: "error — see the launch message", effect: "none" },
 };
 
 export function StatusIndicator({ status, size = "sm" }: StatusIndicatorProps) {

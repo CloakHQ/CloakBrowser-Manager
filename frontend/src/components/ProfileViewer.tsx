@@ -334,8 +334,8 @@ export function ProfileViewer({
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <p className="text-red-400 text-sm mb-2">Connection failed</p>
-          <p className="text-gray-500 text-xs">{error}</p>
+          <p className="text-err text-sm mb-2">Connection failed</p>
+          <p className="text-ink-muted text-xs">{error}</p>
         </div>
       </div>
     );
@@ -346,8 +346,8 @@ export function ProfileViewer({
       {/* Toolbar */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-surface-1 border-b border-border">
         <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : reconnecting ? "bg-amber-400 animate-pulse" : "bg-yellow-400 animate-pulse"}`} />
-          <span className="text-xs text-gray-400">
+          <span className={`h-2 w-2 rounded-full ${connected ? "bg-ok" : reconnecting ? "bg-warn animate-pulse" : "bg-warn animate-pulse"}`} />
+          <span className="text-xs text-ink-dim">
             {connected ? "Connected" : reconnecting ? "Reconnecting..." : "Connecting..."}
           </span>
         </div>
@@ -366,14 +366,14 @@ export function ProfileViewer({
           />
           <button
             onClick={toggleClipboardSync}
-            className={`p-1 ${clipboardSync ? "text-accent" : "text-gray-500 hover:text-gray-300"}`}
+            className={`p-1 ${clipboardSync ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
             title={clipboardSync ? "Disable clipboard sync" : "Enable clipboard sync"}
           >
             <ClipboardCopy className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={toggleFullscreen}
-            className="text-gray-500 hover:text-gray-300 p-1"
+            className="text-ink-muted hover:text-ink-2 p-1"
             title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -384,22 +384,22 @@ export function ProfileViewer({
       {/* VNC canvas container, doubling as a drop target for file uploads */}
       <div
         ref={stageRef}
-        className="relative flex-1 bg-black"
+        className="relative flex-1 bg-[var(--canvas)]"
         style={{ minHeight: 0 }}
         onDragEnter={onDragEnter}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <div ref={containerRef} className="absolute inset-0 bg-black overflow-hidden" />
+        <div ref={containerRef} className="absolute inset-0 bg-[var(--canvas)] overflow-hidden" />
         {reconnecting && (
           <div
             role="status"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/75 text-center"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[var(--overlay)] text-center"
           >
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
-            <p className="text-sm text-gray-200">Connection lost — reconnecting...</p>
-            <p className="text-xs text-gray-500">
+            <p className="text-sm text-ink">Connection lost — reconnecting...</p>
+            <p className="text-xs text-ink-muted">
               The browser is still running. The view resumes on its own.
             </p>
           </div>
@@ -412,20 +412,20 @@ export function ProfileViewer({
               <div
                 key={transfer.id}
                 role={transfer.state === "failed" ? "alert" : "status"}
-                className="flex items-start gap-2 rounded-md border border-border bg-surface-2/95 px-3 py-2 shadow-lg"
+                className="flex items-start gap-2 rounded-md border border-border bg-surface-2/95 px-3 py-2 shadow-none"
               >
                 {transfer.state === "uploading" ? (
                   <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
                 ) : transfer.state === "done" ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
                 ) : (
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-err" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm text-gray-200" title={transfer.name}>
+                  <div className="truncate text-sm text-ink" title={transfer.name}>
                     {transfer.name}
                   </div>
-                  <div className="text-xs text-gray-400">
+                  <div className="text-xs text-ink-dim">
                     {transfer.state === "uploading"
                       ? "Uploading to this profile..."
                       : transfer.state === "done"
@@ -446,7 +446,7 @@ export function ProfileViewer({
                   <button
                     type="button"
                     onClick={() => files.dismissTransfer(transfer.id)}
-                    className="p-0.5 text-gray-500 hover:text-gray-300"
+                    className="p-0.5 text-ink-muted hover:text-ink-2"
                     aria-label={`Dismiss ${transfer.name}`}
                   >
                     <X className="h-3.5 w-3.5" />
@@ -458,10 +458,10 @@ export function ProfileViewer({
         )}
 
         {dragging && (
-          <div className="pointer-events-none absolute inset-0 z-10 m-2 flex items-center justify-center rounded-md border-2 border-dashed border-accent bg-black/70">
+          <div className="pointer-events-none absolute inset-0 z-10 m-2 flex items-center justify-center rounded-md border-2 border-dashed border-accent bg-[var(--overlay)]">
             <div className="text-center">
-              <p className="text-sm font-medium text-gray-100">Drop to upload to this profile</p>
-              <p className="mt-1 text-xs text-gray-400">
+              <p className="text-sm font-medium text-ink">Drop to upload to this profile</p>
+              <p className="mt-1 text-xs text-ink-dim">
                 Then pick it from Uploads — {profileName} in the page's file dialog
               </p>
             </div>

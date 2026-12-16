@@ -21,7 +21,7 @@ export function UpdateBanner({
   };
 
   return (
-    <div className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-cyan-500/10 border-b border-cyan-500/30 text-cyan-300">
+    <div className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-info/10 border-b border-info/30 text-info">
       <ArrowUpCircle className="h-3.5 w-3.5 flex-shrink-0" />
       <span>
         CloakBrowser Manager{" "}
@@ -29,13 +29,13 @@ export function UpdateBanner({
       </span>
       <button
         onClick={openRelease}
-        className="font-medium underline underline-offset-2 hover:text-cyan-200"
+        className="font-medium underline underline-offset-2 hover:text-info"
       >
         Download
       </button>
       <button
         onClick={onDismiss}
-        className="ml-1 p-0.5 text-cyan-400/70 hover:text-cyan-200"
+        className="ml-1 p-0.5 text-info/70 hover:text-info"
         title="Dismiss"
         aria-label="Dismiss update notification"
       >

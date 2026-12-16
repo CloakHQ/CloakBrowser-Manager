@@ -46,6 +46,10 @@ Windows and macOS launch browsers directly in native desktop windows; Linux keep
 
 <img src="assets/screenshots/settings.png" width="820" alt="Settings">
 
+**Appearance** — one icon in the top bar opens the appearance panel: four theme choices (Light, Dark, System, Poster), three text sizes, and accent / text colours whose hover, soft fill and border shades are derived automatically.
+
+<img src="assets/screenshots/appearance.png" width="820" alt="Appearance panel with theme, text size and colour options">
+
 **Sign in** — shown only when `AUTH_TOKEN` is set (optional login screen).
 
 <img src="assets/screenshots/login.png" width="820" alt="Login">

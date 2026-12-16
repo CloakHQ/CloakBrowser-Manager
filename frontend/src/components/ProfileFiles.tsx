@@ -227,7 +227,7 @@ export function ProfileFilesButton({
         aria-label={`Profile files, ${files.length} ${files.length === 1 ? "file" : "files"}`}
         title="Files available to this profile"
         className={`relative rounded p-1 focus:outline-none focus:ring-2 focus:ring-accent/50 ${
-          open || files.length ? "text-accent" : "text-gray-500 hover:text-gray-300"
+          open || files.length ? "text-accent" : "text-ink-muted hover:text-ink-2"
         }`}
       >
         {uploading ? (
@@ -238,7 +238,7 @@ export function ProfileFilesButton({
         {files.length > 0 && !uploading && (
           <span
             aria-hidden="true"
-            className="absolute -right-1 -top-1 rounded-full bg-accent px-1 text-[9px] font-medium leading-[14px] text-white"
+            className="absolute -right-1 -top-1 rounded-full bg-accent px-1 text-[9px] font-medium leading-[14px] text-onaccent"
           >
             {files.length}
           </span>
@@ -249,17 +249,17 @@ export function ProfileFilesButton({
         <div
           role="dialog"
           aria-label="Profile files"
-          className="absolute right-0 top-full z-20 mt-1 w-80 rounded-md border border-border bg-surface-2 shadow-lg"
+          className="absolute right-0 top-full z-20 mt-1 w-80 rounded-md border border-border bg-surface-2 shadow-none"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-xs font-medium text-gray-200">Files for this profile</span>
+            <span className="text-xs font-medium text-ink">Files for this profile</span>
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 triggerRef.current?.focus();
               }}
-              className="rounded p-1 text-gray-500 hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-accent/50"
+              className="rounded p-1 text-ink-muted hover:text-ink-2 focus:outline-none focus:ring-2 focus:ring-accent/50"
               aria-label="Close"
             >
               <X className="h-3.5 w-3.5" />
@@ -267,12 +267,12 @@ export function ProfileFilesButton({
           </div>
 
           {error && (
-            <div className="flex items-start justify-between gap-2 border-b border-border bg-red-600/10 px-3 py-2">
-              <span className="text-xs text-red-400">{error}</span>
+            <div className="flex items-start justify-between gap-2 border-b border-border bg-err/10 px-3 py-2">
+              <span className="text-xs text-err">{error}</span>
               <button
                 type="button"
                 onClick={onClearError}
-                className="rounded p-1 text-red-400 focus:outline-none focus:ring-2 focus:ring-accent/50"
+                className="rounded p-1 text-err focus:outline-none focus:ring-2 focus:ring-accent/50"
                 aria-label="Dismiss error"
               >
                 <X className="h-3.5 w-3.5" />
@@ -282,26 +282,26 @@ export function ProfileFilesButton({
 
           <div className="max-h-64 overflow-y-auto">
             {files.length === 0 ? (
-              <p className="px-3 py-4 text-xs text-gray-500">
+              <p className="px-3 py-4 text-xs text-ink-muted">
                 No files yet. Upload one, drop it onto the screen, or download one in the browser.
               </p>
             ) : (
               files.map((file) => (
                 <div key={file.id} className="flex items-center gap-2 px-3 py-2 hover:bg-surface-3">
                   {file.kind === "download" ? (
-                    <FileDown className="h-3.5 w-3.5 shrink-0 text-gray-500" aria-label="Downloaded by the browser" />
+                    <FileDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Downloaded by the browser" />
                   ) : (
-                    <FileUp className="h-3.5 w-3.5 shrink-0 text-gray-500" aria-label="Uploaded" />
+                    <FileUp className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Uploaded" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs text-gray-200" title={file.name}>
+                    <div className="truncate text-xs text-ink" title={file.name}>
                       {file.name}
                     </div>
-                    <div className="text-[11px] text-gray-500">
+                    <div className="text-[11px] text-ink-muted">
                       {file.state === "pending" ? (
                         <span className="text-accent">Downloading...</span>
                       ) : file.state === "failed" ? (
-                        <span className="text-red-400">Download failed</span>
+                        <span className="text-err">Download failed</span>
                       ) : (
                         formatSize(file.size)
                       )}
@@ -310,7 +310,7 @@ export function ProfileFilesButton({
                   {file.state === "ready" && (
                     <a
                       href={api.profileFileUrl(profileId, file.id)}
-                      className="rounded p-1 text-gray-500 hover:text-gray-300 focus:outline-none focus:ring-2 focus:ring-accent/50"
+                      className="rounded p-1 text-ink-muted hover:text-ink-2 focus:outline-none focus:ring-2 focus:ring-accent/50"
                       title="Download to this computer"
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -319,7 +319,7 @@ export function ProfileFilesButton({
                   <button
                     type="button"
                     onClick={() => onRemove(file.id)}
-                    className="rounded p-1 text-gray-500 hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-accent/50"
+                    className="rounded p-1 text-ink-muted hover:text-err focus:outline-none focus:ring-2 focus:ring-accent/50"
                     title="Remove from the profile"
                     aria-label={`Remove ${file.name}`}
                   >
@@ -340,9 +340,9 @@ export function ProfileFilesButton({
               <FileUp className="h-3.5 w-3.5" />
               <span>{uploading ? "Uploading..." : "Upload a file"}</span>
             </button>
-            <p className="mt-2 text-[11px] leading-snug text-gray-500">
+            <p className="mt-2 text-[11px] leading-snug text-ink-muted">
               In the page's file dialog, pick{" "}
-              <span className="text-gray-400">Uploads — {profileName}</span> in the sidebar.
+              <span className="text-ink-dim">Uploads — {profileName}</span> in the sidebar.
             </p>
           </div>
         </div>

@@ -22,7 +22,7 @@ export function CdpEndpointButton({ cdpUrl }: CdpEndpointButtonProps) {
   return (
     <button
       onClick={copyEndpoint}
-      className={`p-1 ${copied ? "text-emerald-400" : "text-gray-500 hover:text-gray-300"}`}
+      className={`p-1 ${copied ? "text-ok" : "text-ink-muted hover:text-ink-2"}`}
       title={copied ? "Copied!" : "Copy CDP endpoint URL"}
     >
       <Code2 className="h-3.5 w-3.5" />

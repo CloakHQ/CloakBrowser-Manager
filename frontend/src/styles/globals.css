@@ -1,6 +1,139 @@
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
 
+/*
+ * Three pure-colour design languages, switched through <html data-theme>:
+ *   light  — 纯白  (#FFFFFF canvas, ink as the only accent, hairline borders)
+ *   dark   — 墨夜  (#0B0B0C canvas, single warm amber accent)
+ *   poster — 色块  (white canvas, black structural lines, cobalt / yellow / red)
+ * "system" is resolved in JS to light or dark before first paint.
+ * Components reference tokens only; see src/lib/theme.ts for the appearance
+ * customiser (accent / text colour overrides written inline on :root).
+ */
+:root,
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-sidebar: #fafafa;
+  --panel: #ffffff;
+  --panel-2: #f4f4f4;
+  --row-hover: #f4f4f4;
+  --border: #e8e8e8;
+  --border-soft: #f0f0f0;
+  --border-strong: #c9c9c9;
+  --text: #111111;
+  --text-2: #2b333d;
+  --text-dim: #5a646f;
+  --text-muted: #737d89;
+  --text-faint: #8d97a2;
+  --accent: #111111;
+  --accent-2: #000000;
+  --accent-3: #333333;
+  --accent-soft: rgba(17, 17, 17, 0.08);
+  --accent-border: rgba(17, 17, 17, 0.26);
+  --accent-ink: #111111;
+  --on-accent: #ffffff;
+  --ok: #1a7f37;
+  --warn: #8a5a00;
+  --err: #c62828;
+  --info: #1b5fbf;
+  --highlight: #ffd600;
+  --tint: #f4f4f4;
+  --overlay: rgba(17, 17, 17, 0.45);
+  --canvas: #000000;
+  --r-sm: 0px;
+  --r: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  --font-sans: "Noto Sans SC", system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-display: "Archivo", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b0b0c;
+  --bg-sidebar: #0f0f11;
+  --panel: #151518;
+  --panel-2: #1c1c21;
+  --row-hover: #1a1a1e;
+  --border: #26262b;
+  --border-soft: #1d1d22;
+  --border-strong: #3a3a42;
+  --text: #e6edf3;
+  --text-2: #b9c3cf;
+  --text-dim: #94a0ad;
+  --text-muted: #8a95a3;
+  --text-faint: #6b7683;
+  --accent: #e0a458;
+  --accent-2: #eab671;
+  --accent-3: #f2c98f;
+  --accent-soft: rgba(224, 164, 88, 0.16);
+  --accent-border: rgba(224, 164, 88, 0.32);
+  --accent-ink: #f0c07a;
+  --on-accent: #14100a;
+  --ok: #4cc38a;
+  --warn: #e0a458;
+  --err: #f2726b;
+  --info: #6fa8ff;
+  --highlight: #e0a458;
+  --tint: #1a1a1e;
+  --overlay: rgba(0, 0, 0, 0.62);
+  --canvas: #000000;
+  --r-sm: 0px;
+  --r: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  color-scheme: dark;
+}
+
+:root[data-theme="poster"] {
+  --bg: #ffffff;
+  --bg-sidebar: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #ecebe7;
+  --row-hover: #ecebe7;
+  --border: #111111;
+  --border-soft: #111111;
+  --border-strong: #111111;
+  --text: #101010;
+  --text-2: #1f1f1f;
+  --text-dim: #3d3d3d;
+  --text-muted: #5c5c5c;
+  --text-faint: #767676;
+  --accent: #2546f3;
+  --accent-2: #1a34c8;
+  --accent-3: #4e6bff;
+  --accent-soft: rgba(37, 70, 243, 0.1);
+  --accent-border: #2546f3;
+  --accent-ink: #1b34b8;
+  --on-accent: #ffffff;
+  --ok: #1a7f37;
+  --warn: #8a5a00;
+  --err: #e63329;
+  --info: #2546f3;
+  --highlight: #ffd600;
+  --tint: #ecebe7;
+  --overlay: rgba(16, 16, 16, 0.5);
+  --canvas: #000000;
+  --r-sm: 0px;
+  --r: 0px;
+  --r-md: 0px;
+  --r-lg: 0px;
+  color-scheme: light;
+}
+
+/* Text size: three steps, set on <html data-text>. Scales the rem base. */
+:root[data-text="compact"] {
+  font-size: 14.8px;
+}
+:root[data-text="standard"] {
+  font-size: 16px;
+}
+:root[data-text="comfortable"] {
+  font-size: 17.2px;
+}
+
 @utility btn {
   @apply px-3 py-1.5 rounded-md text-sm font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-accent/50;
 }
@@ -10,32 +143,58 @@
     box-sizing: border-box;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text-2);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
 
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter",
-      system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--accent);
   }
 
-  /* Scrollbar styling */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Numbers line up in tables, lists and counters. */
+  .font-mono,
+  code,
+  kbd,
+  samp {
+    font-variant-numeric: tabular-nums;
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #333;
+    background: var(--border-strong);
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #444;
+    background: var(--text-faint);
   }
 
   /* Hide number input spinners */
@@ -47,20 +206,31 @@
   input[type="number"].no-spin {
     -moz-appearance: textfield;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
   .btn-primary {
-    @apply btn bg-accent text-white hover:bg-accent-hover;
+    @apply btn bg-accent text-onaccent hover:bg-accent-hover;
   }
   .btn-secondary {
-    @apply btn bg-surface-3 text-gray-200 hover:bg-surface-4;
+    @apply btn bg-surface-3 text-ink hover:bg-surface-4;
   }
   .btn-danger {
-    @apply btn bg-red-600/20 text-red-400 hover:bg-red-600/30;
+    @apply btn border border-err/40 bg-err/10 text-err hover:bg-err/20;
   }
   .input {
-    @apply w-full h-9 bg-surface-2 border border-border rounded-md px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:outline-hidden focus:border-accent focus:ring-1 focus:ring-accent/50;
+    @apply w-full h-9 bg-surface-2 border border-border rounded-md px-3 py-2 text-sm text-ink placeholder-ink-faint focus:outline-hidden focus:border-accent focus:ring-1 focus:ring-accent/50;
   }
   select.input:disabled {
     opacity: 0.7;
@@ -69,6 +239,52 @@
     @apply h-auto;
   }
   .label {
-    @apply block text-xs font-medium text-gray-400 mb-1;
+    @apply block text-xs font-medium text-ink-dim mb-1;
+  }
+}
+
+/* ── 墨夜: timestamps, versions and data use mono with tabular figures ───── */
+:root[data-theme="dark"] .font-mono {
+  font-family: var(--font-mono);
+}
+
+/* ── 色块: flat colour blocks, 900 display weight, black structural lines ── */
+:root[data-theme="poster"] body {
+  font-weight: 500;
+}
+:root[data-theme="poster"] h1,
+:root[data-theme="poster"] h2,
+:root[data-theme="poster"] h3 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-style: italic;
+}
+:root[data-theme="poster"] .btn {
+  border: 1px solid var(--border);
+  font-weight: 700;
+  transition: background-color 120ms, color 120ms, transform 80ms;
+}
+:root[data-theme="poster"] .btn:active:not(:disabled) {
+  transform: translateY(2px);
+}
+:root[data-theme="poster"] .btn-primary:hover {
+  background: var(--text);
+  color: var(--highlight);
+}
+:root[data-theme="poster"] .btn-secondary:hover {
+  background: var(--highlight);
+  color: var(--text);
+}
+:root[data-theme="poster"] .app-topbar {
+  border-bottom: 2px solid var(--border);
+}
+:root[data-theme="poster"] .app-sidebar {
+  border-right: 2px solid var(--border);
+}
+
+/* Mobile: iOS zooms into inputs below 16px. */
+@media (max-width: 767px) {
+  .input {
+    font-size: 16px;
   }
 }

@@ -42,11 +42,11 @@ export function NativeWindowStatus({
           />
         )}
         <Monitor className="mx-auto mb-4 h-10 w-10 text-accent" />
-        <h2 className="text-lg font-medium text-gray-100">Opened in a native window</h2>
-        <p className="mt-2 text-sm text-gray-400">
+        <h2 className="text-lg font-medium text-ink">Opened in a native window</h2>
+        <p className="mt-2 text-sm text-ink-dim">
           {profileName} is running directly on this computer. Use its CloakBrowser window to browse.
         </p>
-        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-gray-500">
+        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-ink-muted">
           <ExternalLink className="h-3.5 w-3.5" />
           <span>Automation remains available through Manager CDP</span>
           <CdpEndpointButton cdpUrl={cdpUrl} />

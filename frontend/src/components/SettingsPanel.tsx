@@ -67,18 +67,18 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-lg border border-border bg-surface-1 shadow-xl"
+        className="w-full max-w-md rounded-lg border border-border bg-surface-1 shadow-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold">Settings</h2>
           <button
             onClick={onClose}
-            className="text-gray-500 hover:text-gray-300"
+            className="text-ink-muted hover:text-ink-2"
             title="Close"
           >
             <X className="h-4 w-4" />
@@ -101,7 +101,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
                   : "cb_… (a free key works)"
               }
             />
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-ink-muted">
               One key per Manager instance — every profile shares its seat pool.{" "}
               <a
                 href="https://cloakbrowser.dev/free"
@@ -129,7 +129,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
             </select>
           </div>
 
-          {error && <p className="text-xs text-red-400">{error}</p>}
+          {error && <p className="text-xs text-err">{error}</p>}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
@@ -137,7 +137,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
             <button
               onClick={handleClearKey}
               disabled={saving}
-              className="text-xs text-gray-500 hover:text-red-400 disabled:opacity-50"
+              className="text-xs text-ink-muted hover:text-err disabled:opacity-50"
             >
               Remove key
             </button>
