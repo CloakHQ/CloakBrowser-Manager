@@ -1,6 +1,7 @@
 import { Download, FileDown, FileUp, Loader2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type { ProfileFile } from "../lib/api";
 
 export function formatSize(bytes: number): string {
@@ -42,6 +43,7 @@ export interface Transfer {
 
 /** Files attached to one profile, shared by the toolbar panel and the drop target. */
 export function useProfileFiles(profileId: string) {
+  const { t } = useI18n();
   const [files, setFiles] = useState<ProfileFile[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export function useProfileFiles(profileId: string) {
       // publish a genuinely different list.
       setFiles((prev) => (sameFiles(prev, next) ? prev : next));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to list files");
+      setError(err instanceof Error ? err.message : t("Failed to list files"));
     } finally {
       listing.current = false;
     }
@@ -80,7 +82,7 @@ export function useProfileFiles(profileId: string) {
           setFiles((prev) => [added, ...prev.filter((f) => f.id !== added.id)]);
           setTransfers((prev) => prev.map((t) => (t.id === id ? { ...t, state: "done" } : t)));
         } catch (err) {
-          const message = err instanceof Error ? err.message : "Upload failed";
+          const message = err instanceof Error ? err.message : t("Upload failed");
           setTransfers((prev) =>
             prev.map((t) => (t.id === id ? { ...t, state: "failed", error: message } : t)),
           );
@@ -129,7 +131,7 @@ export function useProfileFiles(profileId: string) {
         await api.deleteProfileFile(profileId, fileId);
         setFiles((prev) => prev.filter((f) => f.id !== fileId));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Delete failed");
+        setError(err instanceof Error ? err.message : t("Delete failed"));
       } finally {
         mutations.current += 1;
       }
@@ -171,6 +173,7 @@ export function ProfileFilesButton({
   onRefresh,
   onClearError,
 }: ProfileFilesButtonProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -224,8 +227,8 @@ export function ProfileFilesButton({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Profile files, ${files.length} ${files.length === 1 ? "file" : "files"}`}
-        title="Files available to this profile"
+        aria-label={t(files.length === 1 ? "Profile files, 1 file" : "Profile files, {n} files", { n: files.length })}
+        title={t("Files available to this profile")}
         className={`relative rounded p-1 focus:outline-none focus:ring-2 focus:ring-accent/50 ${
           open || files.length ? "text-accent" : "text-ink-muted hover:text-ink-2"
         }`}
@@ -248,11 +251,11 @@ export function ProfileFilesButton({
       {open && (
         <div
           role="dialog"
-          aria-label="Profile files"
+          aria-label={t("Profile files")}
           className="absolute right-0 top-full z-20 mt-1 w-80 rounded-md border border-border bg-surface-2 shadow-none"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-xs font-medium text-ink">Files for this profile</span>
+            <span className="text-xs font-medium text-ink">{t("Files for this profile")}</span>
             <button
               type="button"
               onClick={() => {
@@ -260,7 +263,7 @@ export function ProfileFilesButton({
                 triggerRef.current?.focus();
               }}
               className="rounded p-1 text-ink-muted hover:text-ink-2 focus:outline-none focus:ring-2 focus:ring-accent/50"
-              aria-label="Close"
+              aria-label={t("Close")}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -273,7 +276,7 @@ export function ProfileFilesButton({
                 type="button"
                 onClick={onClearError}
                 className="rounded p-1 text-err focus:outline-none focus:ring-2 focus:ring-accent/50"
-                aria-label="Dismiss error"
+                aria-label={t("Dismiss")}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -283,15 +286,15 @@ export function ProfileFilesButton({
           <div className="max-h-64 overflow-y-auto">
             {files.length === 0 ? (
               <p className="px-3 py-4 text-xs text-ink-muted">
-                No files yet. Upload one, drop it onto the screen, or download one in the browser.
+                {t("No files yet. Upload one, drop it onto the screen, or download one in the browser.")}
               </p>
             ) : (
               files.map((file) => (
                 <div key={file.id} className="flex items-center gap-2 px-3 py-2 hover:bg-surface-3">
                   {file.kind === "download" ? (
-                    <FileDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Downloaded by the browser" />
+                    <FileDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label={t("Downloaded by the browser")} />
                   ) : (
-                    <FileUp className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Uploaded" />
+                    <FileUp className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label={t("Uploaded")} />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs text-ink" title={file.name}>
@@ -299,9 +302,9 @@ export function ProfileFilesButton({
                     </div>
                     <div className="text-[11px] text-ink-muted">
                       {file.state === "pending" ? (
-                        <span className="text-accent">Downloading...</span>
+                        <span className="text-accent">{t("Downloading...")}</span>
                       ) : file.state === "failed" ? (
-                        <span className="text-err">Download failed</span>
+                        <span className="text-err">{t("Download failed")}</span>
                       ) : (
                         formatSize(file.size)
                       )}
@@ -311,7 +314,7 @@ export function ProfileFilesButton({
                     <a
                       href={api.profileFileUrl(profileId, file.id)}
                       className="rounded p-1 text-ink-muted hover:text-ink-2 focus:outline-none focus:ring-2 focus:ring-accent/50"
-                      title="Download to this computer"
+                      title={t("Download to this computer")}
                     >
                       <Download className="h-3.5 w-3.5" />
                     </a>
@@ -320,8 +323,8 @@ export function ProfileFilesButton({
                     type="button"
                     onClick={() => onRemove(file.id)}
                     className="rounded p-1 text-ink-muted hover:text-err focus:outline-none focus:ring-2 focus:ring-accent/50"
-                    title="Remove from the profile"
-                    aria-label={`Remove ${file.name}`}
+                    title={t("Remove from the profile")}
+                    aria-label={`${t("Remove")} ${file.name}`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -338,11 +341,11 @@ export function ProfileFilesButton({
               className="btn-secondary flex w-full items-center justify-center gap-1.5"
             >
               <FileUp className="h-3.5 w-3.5" />
-              <span>{uploading ? "Uploading..." : "Upload a file"}</span>
+              <span>{t(uploading ? "Uploading..." : "Upload file")}</span>
             </button>
             <p className="mt-2 text-[11px] leading-snug text-ink-muted">
-              In the page's file dialog, pick{" "}
-              <span className="text-ink-dim">Uploads — {profileName}</span> in the sidebar.
+              {t("In the page's file dialog, pick")}{" "}
+              <span className="text-ink-dim">{t("Uploads — {name} in the sidebar.", { name: profileName })}</span>
             </p>
           </div>
         </div>

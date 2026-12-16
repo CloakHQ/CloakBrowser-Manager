@@ -151,4 +151,42 @@ describe("ProfileViewer noVNC integration", () => {
       getProfile.mockRestore();
     }
   });
+  it("test_fullscreen_keeps_the_novnc_fallback_cursor_visible", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+
+    // noVNC's fallback cursor: a fixed, click-through canvas appended to <body>.
+    const cursor = document.createElement("canvas");
+    cursor.style.position = "fixed";
+    cursor.style.pointerEvents = "none";
+    cursor.style.zIndex = "65535";
+    document.body.appendChild(cursor);
+
+    const container = document.querySelector('div[class*="overflow-hidden"][class*="bg-[var(--canvas)]"]') as HTMLElement;
+    expect(container).toBeTruthy();
+    const stage = container.parentElement as HTMLElement;
+
+    let fsEl: HTMLElement | null = stage;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => fsEl,
+    });
+
+    // Enter fullscreen: only descendants of the fullscreen element are painted,
+    // so the cursor canvas must be adopted into the stage.
+    act(() => {
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    expect(cursor.parentElement).toBe(stage);
+
+    // Leave fullscreen: back under <body> so noVNC can detach it normally.
+    fsEl = null;
+    act(() => {
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    expect(cursor.parentElement).toBe(document.body);
+
+    cursor.remove();
+    Reflect.deleteProperty(document, "fullscreenElement");
+  });
 });

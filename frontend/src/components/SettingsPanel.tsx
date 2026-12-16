@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { api, type ManagerSettings, type SystemStatus } from "../lib/api";
+import { useI18n, type Lang } from "../lib/i18n";
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -13,6 +14,7 @@ interface SettingsPanelProps {
  * future settings drop in as new rows.
  */
 export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
+  const { t, lang, setLang } = useI18n();
   const [current, setCurrent] = useState<ManagerSettings | null>(null);
   const [licenseKey, setLicenseKey] = useState("");
   const [channel, setChannel] = useState<"stable" | "preview">("stable");
@@ -27,7 +29,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
         setChannel(s.release_channel === "preview" ? "preview" : "stable");
       })
       .catch((err) =>
-        setError(err instanceof Error ? err.message : "Failed to load settings"),
+        setError(err instanceof Error ? err.message : t("Failed to load settings")),
       );
   }, []);
 
@@ -45,7 +47,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
       onSaved(status);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save settings");
+      setError(err instanceof Error ? err.message : t("Failed to save settings"));
     } finally {
       setSaving(false);
     }
@@ -59,7 +61,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
       onSaved(status);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to clear key");
+      setError(err instanceof Error ? err.message : t("Failed to clear key"));
     } finally {
       setSaving(false);
     }
@@ -75,11 +77,11 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">Settings</h2>
+          <h2 className="text-sm font-semibold">{t("Settings")}</h2>
           <button
             onClick={onClose}
             className="text-ink-muted hover:text-ink-2"
-            title="Close"
+            title={t("Close")}
           >
             <X className="h-4 w-4" />
           </button>
@@ -87,7 +89,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
 
         <div className="space-y-4 p-4">
           <div>
-            <label className="label">CloakBrowser license key</label>
+            <label className="label">{t("CloakBrowser license key")}</label>
             <input
               className="input font-mono"
               type="password"
@@ -97,26 +99,26 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
               onChange={(e) => setLicenseKey(e.target.value)}
               placeholder={
                 current?.license_key_set
-                  ? `Current: ${current.license_key_masked ?? "set"} — type to replace`
-                  : "cb_… (a free key works)"
+                  ? t("Current: {masked} — type to replace", { masked: current.license_key_masked ?? "set" })
+                  : t("cb_… (a free key works)")
               }
             />
             <p className="mt-1 text-xs text-ink-muted">
-              One key per Manager instance — every profile shares its seat pool.{" "}
+              {t("One key per Manager instance — every profile shares its seat pool.")}{" "}
               <a
                 href="https://cloakbrowser.dev/free"
                 target="_blank"
                 rel="noreferrer"
                 className="text-accent hover:underline"
               >
-                Get a free key
+                {t("Get a free key")}
               </a>
               .
             </p>
           </div>
 
           <div>
-            <label className="label">Release channel</label>
+            <label className="label">{t("Release channel")}</label>
             <select
               className="input"
               value={channel}
@@ -124,8 +126,22 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
                 setChannel(e.target.value === "preview" ? "preview" : "stable")
               }
             >
-              <option value="stable">Stable</option>
-              <option value="preview">Preview (early access)</option>
+              <option value="stable">{t("Stable")}</option>
+              <option value="preview">{t("Preview (early access)")}</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="settings-language">{t("Language")}</label>
+            <select
+              id="settings-language"
+              data-testid="settings-language"
+              className="input"
+              value={lang}
+              onChange={(e) => setLang(e.target.value === "zh" ? ("zh" as Lang) : ("en" as Lang))}
+            >
+              <option value="en">{t("English")}</option>
+              <option value="zh">{t("简体中文")}</option>
             </select>
           </div>
 
@@ -139,14 +155,14 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
               disabled={saving}
               className="text-xs text-ink-muted hover:text-err disabled:opacity-50"
             >
-              Remove key
+              {t("Remove key")}
             </button>
           ) : (
             <span />
           )}
           <div className="flex items-center gap-2">
             <button onClick={onClose} disabled={saving} className="btn-secondary">
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               onClick={handleSave}
@@ -154,7 +170,7 @@ export function SettingsPanel({ onClose, onSaved }: SettingsPanelProps) {
               className="btn-primary flex items-center gap-1.5"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>{saving ? "Applying…" : "Save"}</span>
+              <span>{t(saving ? "Applying…" : "Save")}</span>
             </button>
           </div>
         </div>

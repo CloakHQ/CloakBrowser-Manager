@@ -17,6 +17,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { profileState, type Profile } from "../lib/api";
 import { StatusIndicator } from "./StatusIndicator";
+import { useI18n } from "../lib/i18n";
 
 interface ProfileListProps {
   profiles: Profile[];
@@ -125,6 +126,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
 }
 
 export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }: ProfileListProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -212,7 +214,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
         </div>
         {runningCount > 0 && (
           <div className="text-xs text-ink-muted mb-3">
-            {runningCount} running
+            {t("{n} running", { n: runningCount })}
           </div>
         )}
         {/* Search */}
@@ -220,7 +222,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted" />
           <input
             type="text"
-            placeholder="Search profiles..."
+            placeholder={t("Search profiles...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input pl-8 py-1.5 text-xs"
@@ -229,27 +231,27 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
         {profiles.length > 0 && (
           <div
             role="group"
-            aria-label="Profile tag filters"
+            aria-label={t("Profile tag filters")}
             className="-mx-1 mt-3 flex flex-wrap gap-1 px-1 pb-1"
           >
             <button
               type="button"
-              aria-label={`All ${profiles.length}`}
+              aria-label={`${t("All")} ${profiles.length}`}
               aria-pressed={filterMode === "all"}
               onClick={selectAll}
               className={filterButtonClass(filterMode === "all")}
             >
-              <span>All</span>
+              <span>{t("All")}</span>
               <span className="ml-1 opacity-70">{profiles.length}</span>
             </button>
             <button
               type="button"
-              aria-label={`Ungrouped ${ungroupedCount}`}
+              aria-label={`${t("Ungrouped")} ${ungroupedCount}`}
               aria-pressed={filterMode === "ungrouped"}
               onClick={selectUngrouped}
               className={filterButtonClass(filterMode === "ungrouped")}
             >
-              <span>Ungrouped</span>
+              <span>{t("Ungrouped")}</span>
               <span className="ml-1 opacity-70">{ungroupedCount}</span>
             </button>
             {tagFilters.map((tag) => (
@@ -274,7 +276,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
       <div className="flex-1 overflow-y-auto p-2">
         {filtered.length === 0 && (
           <div className="text-center text-ink-muted text-xs py-8">
-            {profiles.length === 0 ? "No profiles yet" : "No matches"}
+            {t(profiles.length === 0 ? "No profiles yet" : "No matches")}
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -296,7 +298,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
       <div className="p-3 border-t border-border">
         <button onClick={onNew} className="btn-secondary w-full flex items-center justify-center gap-1.5">
           <Plus className="h-3.5 w-3.5" />
-          <span>New Profile</span>
+          <span>{t("New Profile")}</span>
         </button>
       </div>
     </div>

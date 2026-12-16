@@ -15,6 +15,7 @@ import { LaunchErrorBanner } from "./components/LaunchErrorBanner";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { LoginPage } from "./components/LoginPage";
 import { AppearanceMenu } from "./components/AppearanceMenu";
+import { useI18n } from "./lib/i18n";
 
 type AuthState = "checking" | "required" | "ok" | "error";
 type View = "empty" | "create" | "edit" | "view";
@@ -24,6 +25,7 @@ const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
 };
 
 export default function App() {
+  const { t } = useI18n();
   const appearance = useTheme();
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [authRequired, setAuthRequired] = useState(false);
@@ -51,7 +53,7 @@ export default function App() {
   if (authState === "checking") {
     return (
       <div className="h-screen flex items-center justify-center">
-        <div className="text-ink-muted text-sm">Loading...</div>
+        <div className="text-ink-muted text-sm">{t("Loading...")}</div>
       </div>
     );
   }
@@ -60,7 +62,7 @@ export default function App() {
     return (
       <div className="h-screen flex items-center justify-center bg-surface-0">
         <div className="text-center">
-          <p className="text-err text-sm mb-2">Unable to reach the server</p>
+          <p className="text-err text-sm mb-2">{t("Unable to reach the server")}</p>
           <button
             onClick={() => {
               setAuthState("checking");
@@ -73,7 +75,7 @@ export default function App() {
             }}
             className="text-xs text-ink-dim hover:text-ink underline"
           >
-            Retry
+            {t("Retry")}
           </button>
         </div>
       </div>
@@ -103,6 +105,7 @@ interface AppContentProps {
 }
 
 function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
+  const { t } = useI18n();
   const { profiles, loading, error, create, update, remove, reorder, launch, stop, reset, duplicate } = useProfiles();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<View>("empty");
@@ -116,7 +119,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
   const [runtimeConfig, setRuntimeConfig] = useState<RuntimeConfig>(DEFAULT_RUNTIME_CONFIG);
 
   const handleQuit = useCallback(async () => {
-    if (!window.confirm("Quit CloakBrowser Manager? This stops the server and closes all running profiles.")) {
+    if (!window.confirm(t("Quit CloakBrowser Manager? This stops the server and closes all running profiles."))) {
       return;
     }
     setStopped(true);
@@ -216,7 +219,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
         });
       } else {
         setLaunchError({
-          message: err instanceof Error ? err.message : "Failed to launch profile",
+          message: err instanceof Error ? err.message : t("Failed to launch profile"),
           reason: "license",
         });
       }
@@ -257,7 +260,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
   if (loading) {
     return (
       <div className="h-screen flex items-center justify-center">
-        <div className="text-ink-muted text-sm">Loading...</div>
+        <div className="text-ink-muted text-sm">{t("Loading...")}</div>
       </div>
     );
   }
@@ -266,9 +269,9 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-surface-0 text-center px-6">
         <Power className="h-10 w-10 text-ink-faint mb-4" />
-        <h1 className="text-lg font-medium mb-1">CloakBrowser Manager has stopped</h1>
-        <p className="text-sm text-ink-muted">The server is no longer running. You can close this tab.</p>
-        <p className="text-xs text-ink-faint mt-4">Relaunch the app to start it again.</p>
+        <h1 className="text-lg font-medium mb-1">{t("CloakBrowser Manager has stopped")}</h1>
+        <p className="text-sm text-ink-muted">{t("The server is no longer running. You can close this tab.")}</p>
+        <p className="text-xs text-ink-faint mt-4">{t("Relaunch the app to start it again.")}</p>
       </div>
     );
   }
@@ -291,7 +294,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
       {/* Sidebar */}
       {sidebarOpen && (
         <div
-          aria-label="Profile sidebar"
+          aria-label={t("Profile sidebar")}
           className="app-sidebar border-r border-border bg-surface-1 flex-shrink-0"
           style={{ width: runtimeConfig.sidebar_width }}
         >
@@ -313,7 +316,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="text-ink-muted hover:text-ink-2 p-1"
-              title={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
+              title={t(sidebarOpen ? "Hide sidebar" : "Show sidebar")}
             >
               {sidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeft className="h-4 w-4" />}
             </button>
@@ -330,14 +333,14 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             <button
               onClick={() => setSettingsOpen(true)}
               className="text-ink-muted hover:text-ink-2 p-1"
-              title="Settings"
+              title={t("Settings")}
             >
               <Settings className="h-4 w-4" />
             </button>
             <button
               onClick={handleQuit}
               className="text-ink-muted hover:text-err p-1"
-              title="Quit Manager (stops the server)"
+              title={t("Quit Manager (stops the server)")}
             >
               <Power className="h-4 w-4" />
             </button>
@@ -353,7 +356,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
               <button
                 onClick={onLogout}
                 className="text-ink-muted hover:text-ink-2 p-1"
-                title="Log out"
+                title={t("Log out")}
               >
                 <Lock className="h-3.5 w-3.5" />
               </button>
@@ -374,17 +377,16 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             ((systemStatus?.license_tier ?? "none") === "none" ? (
               <div className="flex items-center justify-center h-full px-6">
                 <div className="max-w-sm text-center">
-                  <p className="text-sm font-medium text-ink">No license key set</p>
+                  <p className="text-sm font-medium text-ink">{t("No license key set")}</p>
                   <p className="mt-1.5 text-sm text-ink-muted">
-                    Profiles need a key to launch. A free key takes one email and
-                    runs the latest build.
+                    {t("Profiles need a key to launch. A free key takes one email and runs the latest build.")}
                   </p>
                   <div className="mt-5 flex flex-col items-center gap-2">
                     <button
                       onClick={() => setSettingsOpen(true)}
                       className="btn-primary w-56"
                     >
-                      Enter a key in Settings
+                      {t("Enter a key in Settings")}
                     </button>
                     <a
                       href="https://cloakbrowser.dev/free"
@@ -392,7 +394,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
                       rel="noreferrer"
                       className="btn-secondary w-56"
                     >
-                      Get a free key
+                      {t("Get a free key")}
                     </a>
                     <a
                       href="https://cloakbrowser.dev/#pricing"
@@ -400,7 +402,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
                       rel="noreferrer"
                       className="text-xs text-ink-muted hover:text-ink-2"
                     >
-                      See Pro plans &rarr;
+                      {t("See Pro plans →")}
                     </a>
                   </div>
                 </div>
@@ -408,7 +410,7 @@ function AppContent({ appearance, authRequired, onLogout }: AppContentProps) {
             ) : (
               <div className="flex items-center justify-center h-full">
                 <div className="text-center">
-                  <p className="text-ink-muted text-sm">Select a profile or create a new one</p>
+                  <p className="text-ink-muted text-sm">{t("Select a profile or create a new one")}</p>
                 </div>
               </div>
             ))}

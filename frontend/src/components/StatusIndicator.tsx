@@ -1,4 +1,5 @@
 import type { ProfileLifecycleState } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 
 interface StatusIndicatorProps {
   /** Five-value lifecycle. `status` ("running" | "stopped") is still accepted so
@@ -27,11 +28,12 @@ const LOOKS: Record<string, Look> = {
 };
 
 export function StatusIndicator({ status, size = "sm" }: StatusIndicatorProps) {
+  const { t } = useI18n();
   const sizeClass = size === "sm" ? "h-2 w-2" : "h-2.5 w-2.5";
   const look: Look = LOOKS[status] ?? IDLE;
 
   return (
-    <span className="relative inline-flex" title={look.title} aria-label={look.title}>
+    <span className="relative inline-flex" title={t(look.title)} aria-label={t(look.title)}>
       {look.effect !== "none" && (
         <span
           className={`absolute inline-flex ${sizeClass} rounded-full ${look.color} opacity-75 ${

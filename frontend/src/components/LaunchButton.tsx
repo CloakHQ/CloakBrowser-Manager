@@ -2,6 +2,7 @@ import { Play, Square, Loader2 } from "lucide-react";
 import { useState } from "react";
 
 import type { ProfileLifecycleState } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 
 interface LaunchButtonProps {
   /** Lifecycle state from the server. Deriving the button from it (instead of a
@@ -13,6 +14,7 @@ interface LaunchButtonProps {
 }
 
 export function LaunchButton({ state, onLaunch, onStop }: LaunchButtonProps) {
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
 
   // "stopping" still owns the browser, so the action to offer is Stop's
@@ -39,13 +41,15 @@ export function LaunchButton({ state, onLaunch, onStop }: LaunchButtonProps) {
 
   if (busy) {
     const label =
-      state === "stopping"
-        ? "Stopping..."
-        : state === "starting"
-          ? "Starting..."
-          : isUp
-            ? "Stopping..."
-            : "Launching...";
+      t(
+        state === "stopping"
+          ? "Stopping..."
+          : state === "starting"
+            ? "Starting..."
+            : isUp
+              ? "Stopping..."
+              : "Launching...",
+      );
     return (
       <button
         disabled
@@ -62,7 +66,7 @@ export function LaunchButton({ state, onLaunch, onStop }: LaunchButtonProps) {
     return (
       <button onClick={handleClick} className="btn-danger flex items-center gap-1.5">
         <Square className="h-3.5 w-3.5" />
-        <span>Stop</span>
+        <span>{t("Stop")}</span>
       </button>
     );
   }
@@ -70,7 +74,7 @@ export function LaunchButton({ state, onLaunch, onStop }: LaunchButtonProps) {
   return (
     <button onClick={handleClick} className="btn-primary flex items-center gap-1.5">
       <Play className="h-3.5 w-3.5" />
-      <span>Launch</span>
+      <span>{t("Launch")}</span>
     </button>
   );
 }

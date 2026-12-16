@@ -4,6 +4,7 @@ import { api, profileState } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { CdpEndpointButton } from "./CdpEndpointButton";
 import { ProfileFilesButton, useProfileFiles } from "./ProfileFiles";
+import { useI18n } from "../lib/i18n";
 
 interface ProfileViewerProps {
   profileId: string;
@@ -17,6 +18,35 @@ interface ProfileViewerProps {
 // X11 keysym for V key (Ctrl is already held in VNC by the time we intercept)
 const XK_v = 0x0076;
 
+// When data-URI CSS cursors are unavailable (touch devices, some webviews)
+// noVNC draws the remote cursor on a position:fixed canvas appended to
+// document.body. A fullscreen element only paints its own subtree, so that
+// cursor disappears in fullscreen. These helpers move the cursor canvas into
+// the fullscreen stage while it is active, and put it back before noVNC
+// detaches it (detach() removes it from document.body specifically).
+const VNC_CURSOR_ATTR = "data-cloak-vnc-cursor";
+
+function restoreVncCursor() {
+  document.querySelectorAll(`[${VNC_CURSOR_ATTR}]`).forEach((el) => {
+    el.removeAttribute(VNC_CURSOR_ATTR);
+    if (el.parentElement !== document.body) document.body.appendChild(el);
+  });
+}
+
+function adoptVncCursor(target: HTMLElement) {
+  for (const el of Array.from(document.body.children)) {
+    if (
+      el instanceof HTMLCanvasElement &&
+      el.style.position === "fixed" &&
+      el.style.pointerEvents === "none" &&
+      el.style.zIndex === "65535"
+    ) {
+      el.setAttribute(VNC_CURSOR_ATTR, "1");
+      target.appendChild(el);
+    }
+  }
+}
+
 export function ProfileViewer({
   profileId,
   cdpUrl,
@@ -25,6 +55,7 @@ export function ProfileViewer({
   onClipboardSyncChange,
   onDisconnect,
 }: ProfileViewerProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   // The canvas plus the drop overlay and transfer feedback; fullscreening the bare canvas
   // would hide every sign that a file is being uploaded.
@@ -77,6 +108,7 @@ export function ProfileViewer({
     let attempt = 0;
 
     function releaseCanvas(callDisconnect: boolean) {
+      restoreVncCursor();
       if (rfb && callDisconnect) {
         try {
           rfb.disconnect();
@@ -129,7 +161,7 @@ export function ProfileViewer({
         });
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to connect");
+          setError(err instanceof Error ? err.message : t("Failed to connect"));
         }
       }
     }
@@ -312,10 +344,16 @@ export function ProfileViewer({
 
   useEffect(() => {
     const handleFsChange = () => {
-      setFullscreen(!!document.fullscreenElement);
+      const fsEl = document.fullscreenElement as HTMLElement | null;
+      setFullscreen(!!fsEl);
+      if (fsEl && fsEl === stageRef.current) adoptVncCursor(fsEl);
+      else restoreVncCursor();
     };
     document.addEventListener("fullscreenchange", handleFsChange);
-    return () => document.removeEventListener("fullscreenchange", handleFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFsChange);
+      restoreVncCursor();
+    };
   }, []);
 
   useEffect(() => {
@@ -334,7 +372,7 @@ export function ProfileViewer({
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-center">
-          <p className="text-err text-sm mb-2">Connection failed</p>
+          <p className="text-err text-sm mb-2">{t("Connection failed")}</p>
           <p className="text-ink-muted text-xs">{error}</p>
         </div>
       </div>
@@ -348,7 +386,7 @@ export function ProfileViewer({
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 rounded-full ${connected ? "bg-ok" : reconnecting ? "bg-warn animate-pulse" : "bg-warn animate-pulse"}`} />
           <span className="text-xs text-ink-dim">
-            {connected ? "Connected" : reconnecting ? "Reconnecting..." : "Connecting..."}
+            {t(connected ? "Connected" : reconnecting ? "Reconnecting..." : "Connecting...")}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -367,14 +405,14 @@ export function ProfileViewer({
           <button
             onClick={toggleClipboardSync}
             className={`p-1 ${clipboardSync ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
-            title={clipboardSync ? "Disable clipboard sync" : "Enable clipboard sync"}
+            title={t(clipboardSync ? "Disable clipboard sync" : "Enable clipboard sync")}
           >
             <ClipboardCopy className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={toggleFullscreen}
             className="text-ink-muted hover:text-ink-2 p-1"
-            title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            title={t(fullscreen ? "Exit fullscreen" : "Fullscreen")}
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
@@ -398,9 +436,9 @@ export function ProfileViewer({
             className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[var(--overlay)] text-center"
           >
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
-            <p className="text-sm text-ink">Connection lost — reconnecting...</p>
+            <p className="text-sm text-ink">{t("Connection lost — reconnecting...")}</p>
             <p className="text-xs text-ink-muted">
-              The browser is still running. The view resumes on its own.
+              {t("The browser is still running. The view resumes on its own.")}
             </p>
           </div>
         )}
@@ -427,9 +465,9 @@ export function ProfileViewer({
                   </div>
                   <div className="text-xs text-ink-dim">
                     {transfer.state === "uploading"
-                      ? "Uploading to this profile..."
+                      ? t("Uploading to this profile...")
                       : transfer.state === "done"
-                        ? `In profile files — pick it from Uploads — ${profileName} in the page's file dialog`
+                        ? t("In profile files — pick it from Uploads — {name} in the page's file dialog", { name: profileName })
                         : transfer.error}
                   </div>
                   {transfer.state === "failed" && (
@@ -438,7 +476,7 @@ export function ProfileViewer({
                       onClick={() => void files.retryTransfer(transfer.id)}
                       className="mt-1 text-xs text-accent hover:underline"
                     >
-                      Retry
+                      {t("Retry")}
                     </button>
                   )}
                 </div>
@@ -447,7 +485,7 @@ export function ProfileViewer({
                     type="button"
                     onClick={() => files.dismissTransfer(transfer.id)}
                     className="p-0.5 text-ink-muted hover:text-ink-2"
-                    aria-label={`Dismiss ${transfer.name}`}
+                    aria-label={`${t("Dismiss")} ${transfer.name}`}
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -460,9 +498,9 @@ export function ProfileViewer({
         {dragging && (
           <div className="pointer-events-none absolute inset-0 z-10 m-2 flex items-center justify-center rounded-md border-2 border-dashed border-accent bg-[var(--overlay)]">
             <div className="text-center">
-              <p className="text-sm font-medium text-ink">Drop to upload to this profile</p>
+              <p className="text-sm font-medium text-ink">{t("Drop to upload to this profile")}</p>
               <p className="mt-1 text-xs text-ink-dim">
-                Then pick it from Uploads — {profileName} in the page's file dialog
+                {t("Then pick it from Uploads — {name} in the page's file dialog", { name: profileName })}
               </p>
             </div>
           </div>

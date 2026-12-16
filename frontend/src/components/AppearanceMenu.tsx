@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from "lucide-react";
 import type { Appearance } from "../hooks/useTheme";
+import { useI18n } from "../lib/i18n";
 import {
   ACCENT_PRESETS,
   INK_PRESETS,
@@ -59,6 +60,7 @@ function ColorPicker({
   onChange: (hex: string | null) => void;
   testIdPrefix: string;
 }) {
+  const { t } = useI18n();
   const current = (value ?? fallback).toUpperCase();
   const [draft, setDraft] = useState(current);
   const [invalid, setInvalid] = useState(false);
@@ -83,10 +85,10 @@ function ColorPicker({
       <div className="mb-1.5 flex items-center justify-between">
         <span className="text-xs font-medium text-ink-2">{title}</span>
         <label className="flex items-center gap-1 text-[11px] text-ink-muted">
-          <span className="sr-only">{title} custom HEX</span>
+          <span className="sr-only">{t(title)} custom HEX</span>
           <input
             type="color"
-            aria-label={`${title} colour picker`}
+            aria-label={`${t(title)} colour picker`}
             value={/^#[0-9a-fA-F]{6}$/.test(current) ? current : fallback}
             onChange={(e) => onChange(e.target.value.toUpperCase())}
             className="h-4 w-4 cursor-pointer border border-border bg-transparent p-0"
@@ -102,7 +104,7 @@ function ColorPicker({
               type="button"
               data-testid={`${testIdPrefix}-${hex}`}
               title={hex}
-              aria-label={`${title} ${hex}`}
+              aria-label={`${t(title)} ${hex}`}
               aria-pressed={active}
               onClick={() => onChange(hex.toUpperCase() === fallback.toUpperCase() ? null : hex)}
               className={`h-5 w-5 border ${active ? "border-accent ring-1 ring-accent ring-offset-1 ring-offset-surface-2" : "border-border hover:border-border-hover"}`}
@@ -115,7 +117,7 @@ function ColorPicker({
         <input
           type="text"
           data-testid={`${testIdPrefix}-hex`}
-          aria-label={`${title} HEX`}
+          aria-label={`${t(title)} HEX`}
           value={draft}
           maxLength={7}
           spellCheck={false}
@@ -130,7 +132,7 @@ function ColorPicker({
           className={`h-7 w-full border bg-surface-2 px-2 font-mono text-xs text-ink focus:border-accent focus:outline-hidden ${invalid ? "border-err" : "border-border"}`}
         />
       </div>
-      {invalid && <p className="mt-1 text-[11px] text-err">Use a HEX value like #2546F3</p>}
+      {invalid && <p className="mt-1 text-[11px] text-err">{t("Use a HEX value like #2546F3")}</p>}
     </div>
   );
 }
@@ -140,6 +142,7 @@ function ColorPicker({
  * text size (three steps) and colour (accent + text, presets, HEX, reset).
  */
 export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { choice, resolved, textSize, accent, ink, setChoice, setTextSize, setAccent, setInk, resetColors } = appearance;
@@ -173,8 +176,8 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
         data-testid="appearance-trigger"
         onClick={() => setOpen((v) => !v)}
         className="p-1 text-ink-muted transition-colors hover:text-ink"
-        title={CHOICE_LABEL[choice]}
-        aria-label={CHOICE_LABEL[choice]}
+        title={t(CHOICE_LABEL[choice])}
+        aria-label={t(CHOICE_LABEL[choice])}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
@@ -184,14 +187,14 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
       {open && (
         <div
           role="dialog"
-          aria-label="Appearance"
+          aria-label={t("Appearance")}
           data-testid="appearance-panel"
           className="absolute right-0 top-full z-50 mt-2 w-[292px] border border-border bg-surface-2 p-3 text-left shadow-none"
         >
           {/* Theme: 2×2 preview cards */}
           <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-2">Theme</span>
-            <span className="text-[11px] text-ink-muted">{RESOLVED_TEXT[resolved]}</span>
+            <span className="text-xs font-medium text-ink-2">{t("Theme")}</span>
+            <span className="text-[11px] text-ink-muted">{t(RESOLVED_TEXT[resolved])}</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {PREVIEWS.map((p) => {
@@ -226,7 +229,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
                   </div>
                   <div className="mt-1 flex items-center justify-between px-0.5">
                     <span className="text-[11px] font-medium text-ink-2">
-                      {p.id === "system" ? "System" : p.label}
+                      {t(p.label)}
                     </span>
                     {active && <Check className="h-3 w-3 text-accent" />}
                   </div>
@@ -237,7 +240,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
 
           {/* Text size: three steps */}
           <div className="mt-3 border-t border-border-soft pt-2.5">
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">Text</span>
+            <span className="mb-1.5 block text-xs font-medium text-ink-2">{t("Text")}</span>
             <div className="grid grid-cols-3 gap-1">
               {TEXT_SIZES.map((s) => (
                 <button
@@ -248,7 +251,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
                   onClick={() => setTextSize(s.id)}
                   className={`border px-1 py-1.5 text-[11px] transition-colors ${textSize === s.id ? "border-accent bg-accent-soft text-accent" : "border-border text-ink-dim hover:text-ink"}`}
                 >
-                  {s.label}
+                  {t(s.label)}
                   <span className="ml-1 font-mono text-ink-muted">{s.px}</span>
                 </button>
               ))}
@@ -258,7 +261,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
           {/* Colour: accent + text, presets, HEX, reset */}
           <div className="mt-3 space-y-3 border-t border-border-soft pt-2.5">
             <ColorPicker
-              title="Accent"
+              title={t("Accent")}
               value={accent}
               fallback={fallbackAccent}
               presets={ACCENT_PRESETS}
@@ -266,7 +269,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
               testIdPrefix="accent"
             />
             <ColorPicker
-              title="Text"
+              title={t("Text color")}
               value={ink}
               fallback={fallbackInk}
               presets={INK_PRESETS}
@@ -281,7 +284,7 @@ export function AppearanceMenu({ appearance }: AppearanceMenuProps) {
               className="flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RotateCcw className="h-3 w-3" />
-              Reset colours
+              {t("Reset colours")}
             </button>
           </div>
         </div>

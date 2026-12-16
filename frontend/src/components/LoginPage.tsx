@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { api } from "../lib/api";
 import type { Appearance } from "../hooks/useTheme";
 import { AppearanceMenu } from "./AppearanceMenu";
+import { useI18n } from "../lib/i18n";
 
 interface LoginPageProps {
   onSuccess: () => void;
@@ -10,6 +11,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onSuccess, appearance }: LoginPageProps) {
+  const { t } = useI18n();
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -22,7 +24,7 @@ export function LoginPage({ onSuccess, appearance }: LoginPageProps) {
       await api.login(token);
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : t("Login failed"));
     } finally {
       setLoading(false);
     }
@@ -41,13 +43,13 @@ export function LoginPage({ onSuccess, appearance }: LoginPageProps) {
           <h1 className="text-lg font-semibold text-ink">
             CloakBrowser Manager
           </h1>
-          <p className="text-xs text-ink-muted mt-1">Enter your access token</p>
+          <p className="text-xs text-ink-muted mt-1">{t("Enter your access token")}</p>
         </div>
         <form onSubmit={handleSubmit}>
           <input
             type="password"
             className="input mb-3"
-            placeholder="Access token"
+            placeholder={t("Access token")}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             autoFocus
@@ -58,7 +60,7 @@ export function LoginPage({ onSuccess, appearance }: LoginPageProps) {
             disabled={loading || !token}
             className="btn-primary w-full disabled:opacity-50"
           >
-            {loading ? "Authenticating..." : "Unlock"}
+            {t(loading ? "Authenticating..." : "Unlock")}
           </button>
         </form>
       </div>
