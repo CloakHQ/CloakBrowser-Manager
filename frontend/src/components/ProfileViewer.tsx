@@ -379,20 +379,27 @@ export function ProfileViewer({
   // The ball is the only anchor: it always stays in place while the control
   // panel opens beside it, on the side facing the screen centre. After a drag
   // the ball snaps to the nearest left/right edge.
+  const EDGE = 8;
   const clampBall = (x: number, y: number) => {
     const stage = stageRef.current;
     if (!stage) return { x, y };
     const stageRect = stage.getBoundingClientRect();
-    const maxX = Math.max(4, stageRect.width - 36 - 4);
-    const maxY = Math.max(8, stageRect.height - 48 - 4);
-    return { x: Math.min(Math.max(4, x), maxX), y: Math.min(Math.max(8, y), maxY) };
+    const maxX = Math.max(EDGE, stageRect.width - 36 - EDGE);
+    const maxY = Math.max(EDGE, stageRect.height - 48 - EDGE);
+    return { x: Math.min(Math.max(EDGE, x), maxX), y: Math.min(Math.max(EDGE, y), maxY) };
+  };
+
+  const edgeX = (side: "left" | "right") => {
+    const stage = stageRef.current;
+    const width = stage ? stage.getBoundingClientRect().width : 0;
+    return side === "left" ? EDGE : Math.max(EDGE, width - 36 - EDGE);
   };
 
   const snapBallToEdge = (x: number): { x: number; side: "left" | "right" } => {
     const stage = stageRef.current;
     const width = stage ? stage.getBoundingClientRect().width : 0;
     const side: "left" | "right" = x + 18 < width / 2 ? "left" : "right";
-    return { x: side === "left" ? 4 : Math.max(4, width - 36 - 4), side };
+    return { x: edgeX(side), side };
   };
 
   const startDockDrag = (e: React.PointerEvent<HTMLElement>) => {
@@ -462,14 +469,39 @@ export function ProfileViewer({
     }
   };
 
-  // Keep the ball inside the stage and glued to its chosen edge when layout changes.
+  // Entering/leaving fullscreen always starts with the ball collapsed.
   useEffect(() => {
-    setFloatingDockPos((prev) => {
-      if (!prev) return prev;
-      const clamped = clampBall(prev.x, prev.y);
-      return { x: snapBallToEdge(clamped.x).x, y: clamped.y };
-    });
-  }, [fullscreen, pseudoFullscreen, floatingDockExpanded]);
+    setFloatingDockExpanded(false);
+  }, [fullscreen, pseudoFullscreen]);
+
+  // Keep the ball glued to its chosen left/right edge whenever the stage is
+  // resized (orientation change, window resize, mobile keyboard, etc.).
+  // Use the stored side instead of re-deriving it from the old x: after
+  // widening the screen an old right-edge x would look like it is left of
+  // centre and wrongly snap to the left edge / stay mid-screen.
+  useEffect(() => {
+    const reflow = () => {
+      setFloatingDockPos((prev) => {
+        if (!prev) return prev;
+        const clamped = clampBall(prev.x, prev.y);
+        return { x: edgeX(floatingDockSide), y: clamped.y };
+      });
+    };
+    reflow();
+    window.addEventListener("resize", reflow);
+    window.addEventListener("orientationchange", reflow);
+    const stage = stageRef.current;
+    let observer: ResizeObserver | undefined;
+    if (stage && typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(reflow);
+      observer.observe(stage);
+    }
+    return () => {
+      window.removeEventListener("resize", reflow);
+      window.removeEventListener("orientationchange", reflow);
+      observer?.disconnect();
+    };
+  }, [fullscreen, pseudoFullscreen, floatingDockExpanded, floatingDockSide]);
 
   const toggleFullscreen = () => {
     if (pseudoFullscreen) {

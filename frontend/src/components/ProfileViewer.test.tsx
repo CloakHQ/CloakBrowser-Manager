@@ -321,6 +321,45 @@ describe("ProfileViewer noVNC integration", () => {
     expect(panel.className).toContain("left-[calc(100%+4px)]");
   });
 
+  it("keeps a right-edge ball glued to the right on resize and re-enters fullscreen collapsed", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByTitle("Fullscreen"));
+    const bar = screen.getByTestId("fullscreen-floating-bar");
+    const stage = bar.parentElement as HTMLElement;
+    let width = 800;
+    stage.getBoundingClientRect = () => ({
+      left: 0, top: 0, right: width, bottom: 600, width, height: 600, x: 0, y: 0, toJSON: () => ({}),
+    }) as DOMRect;
+
+    const ball = screen.getByTestId("floating-bar-ball");
+    fireEvent.pointerDown(ball, { pointerId: 3, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(ball, { pointerId: 3, clientX: 700, clientY: 100 });
+    fireEvent.pointerUp(ball, { pointerId: 3, clientX: 700, clientY: 100 });
+    fireEvent.click(ball); // click after drag is ignored
+    expect(bar.getAttribute("data-side")).toBe("right");
+    expect(bar.style.left).toBe("756px");
+
+    // Screen gets wider (e.g. device rotate / window enlarge): stay glued to the right edge.
+    width = 1200;
+    fireEvent(window, new Event("resize"));
+    expect(bar.style.left).toBe("1156px");
+
+    // Screen shrinks again: still on the right edge.
+    width = 400;
+    fireEvent(window, new Event("resize"));
+    expect(bar.style.left).toBe("356px");
+
+    // Expanded panel must not persist into the next fullscreen session.
+    fireEvent.click(ball);
+    expect(screen.getByTestId("floating-panel")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("floating-exit-fullscreen"));
+    expect(screen.queryByTestId("fullscreen-floating-bar")).toBeNull();
+    fireEvent.click(screen.getByTitle("Fullscreen"));
+    expect(screen.queryByTestId("floating-panel")).toBeNull();
+    expect(screen.getByTestId("floating-bar-ball").getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("shows a clear hint when the remote page has no focused input field", async () => {
     renderViewer();
     await waitFor(() => expect(created).toHaveBeenCalledOnce());
