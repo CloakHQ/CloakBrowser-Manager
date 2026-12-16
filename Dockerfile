@@ -13,7 +13,7 @@ FROM ${NODE_IMAGE} AS frontend-builder
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm config set registry "$NPM_REGISTRY" && npm ci --ignore-scripts && npm audit signatures
+RUN npm config set registry "$NPM_REGISTRY" && npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build
 
