@@ -243,6 +243,30 @@ SCREENSHOT_FILENAME = "last_screenshot.jpg"
 SCREENSHOT_INTERVAL = 30.0
 SCREENSHOT_JPEG_QUALITY = 55
 
+# Flags that all choose the browser window's geometry. The wrapper adds
+# --start-maximized on its own unless one of these is already present.
+_WINDOW_GEOMETRY_FLAGS = ("--start-maximized", "--window-size", "--window-position")
+
+
+def _vnc_window_args(profile: dict[str, Any], user_launch_args: list[str]) -> list[str]:
+    """Pin the browser window to the profile's screen in VNC (Linux) mode.
+
+    KasmVNC's X server runs without a window manager, so the wrapper's
+    --start-maximized hint is never honoured: the browser came up at roughly
+    945x939 on a 1920x1080 screen and most of the viewer stayed black. Setting
+    the size explicitly does not depend on a WM. Respect any geometry the user
+    picked themselves.
+    """
+    if any(
+        arg == flag or arg.startswith(flag + "=")
+        for arg in user_launch_args
+        for flag in _WINDOW_GEOMETRY_FLAGS
+    ):
+        return []
+    width = profile.get("screen_width") or 1920
+    height = profile.get("screen_height") or 1080
+    return [f"--window-size={width},{height}", "--window-position=0,0"]
+
 
 
 class ProfileBusyError(RuntimeError):
@@ -441,6 +465,8 @@ class BrowserManager:
 
             extra_args = self._build_fingerprint_args(profile)
             extra_args += user_launch_args
+            if self.runtime.viewer_mode == "vnc":
+                extra_args += _vnc_window_args(profile, user_launch_args)
             extra_args.append("--remote-debugging-address=127.0.0.1")
             # Reopen the tabs the user had open when the profile was last stopped.
             # Chrome's persistent session is saved on disk but only restored when told to.

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`GET /api/events`, a server-sent event stream of lifecycle transitions.** The UI no longer polls the whole profile list every 3 seconds. It gets a `snapshot` on connect (so a late subscriber converges in one round trip) and one `profile` event per transition, with a `: ping` keepalive every 15s. Events are state snapshots rather than deltas, so a client that misses one is corrected by the next. Requires no changes for cookie-authenticated browsers; non-cookie clients may pass `?token=` **on this path only**, because an `EventSource` cannot send an `Authorization` header.
 - **The launch button survives a page reload.** It is now derived from the server's state, so a reload mid-launch shows "Starting…" instead of a clickable Launch.
 
+### Fixed
+- **The browser window fills the VNC screen instead of sitting in a corner.** KasmVNC runs without a window manager, so Chromium's `--start-maximized` hint was never applied: on a 1920×1080 profile the window opened at about 945×939 and most of the viewer stayed black, even in fullscreen. In VNC mode the launch now passes `--window-size=<screen_width>,<screen_height>` and `--window-position=0,0` unless the profile's launch arguments already set a geometry.
+
 ### Changed
 - **The profile list falls back gracefully.** If the stream cannot be established (proxy buffers SSE, no `EventSource` in the embedded webview, repeated 401), the hook reconnects with backoff and keeps a 60-second safety poll instead of the old 3-second one.
 
