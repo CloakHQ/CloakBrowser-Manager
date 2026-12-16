@@ -1,18 +1,49 @@
 services:
   manager:
-    build: .
+    # Build from this repository; MANAGER_IMAGE tags the resulting local image.
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Build-time egress proxy (GitHub font sources, package indexes).
+        # Leave blank if the build host has direct outbound access.
+        FONT_PROXY: ${FONT_PROXY:-}
+        NODE_IMAGE: ${NODE_IMAGE:-}
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        APT_MIRROR: ${APT_MIRROR:-}
+        APT_SECURITY_MIRROR: ${APT_SECURITY_MIRROR:-}
+    image: ${MANAGER_IMAGE:-cloakbrowser-manager:latest}
+    # Default: loopback only. Set MANAGER_BIND_IP=0.0.0.0 (or a LAN IP) in
+    # .env to expose on the network; pair it with AUTH_TOKEN + ALLOWED_HOSTS.
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${MANAGER_BIND_IP:-127.0.0.1}:${MANAGER_PORT:-8080}:8080"
     volumes:
-      - ~/.cloakbrowser-manager:/data
+      # Profiles, SQLite DB, session artifacts and the browser cache
+      # all live here, outside the container.
+      - ${MANAGER_DATA_DIR:-./data}:/data
     environment:
-      # Values come from the manager-root .env (compose reads it automatically).
       - AUTH_TOKEN=${AUTH_TOKEN:-}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
       - CLOAKBROWSER_LICENSE_KEY=${CLOAKBROWSER_LICENSE_KEY:-}
       - CLOAKBROWSER_RELEASE_CHANNEL=${CLOAKBROWSER_RELEASE_CHANNEL:-stable}
-      # Per-profile file limits; unset means the built-in defaults apply.
+      - CLOAKBROWSER_AUTO_UPDATE=false
+      - CLOAKBROWSER_MANAGER_DATA_DIR=/data
+      - CLOAKBROWSER_CACHE_DIR=/data/cloakbrowser
+      # Keyless path: point at an already-extracted binary (free build).
+      # Empty = use the keyed download under CLOAKBROWSER_CACHE_DIR.
+      - CLOAKBROWSER_BINARY_PATH=${CLOAK_BINARY_PATH:-}
+      # Runtime proxy for the Manager's license validation only (httpx).
+      # Chromium itself ignores it and uses per-profile proxy.
+      - HTTPS_PROXY=${RUNTIME_HTTPS_PROXY:-}
+      - HTTP_PROXY=${RUNTIME_HTTPS_PROXY:-}
+      # Never route localhost/CDP probes through the proxy.
+      - NO_PROXY=localhost,127.0.0.1,::1,host.docker.internal
+      - SIDEBAR_WIDTH=${SIDEBAR_WIDTH:-16rem}
       - ARTIFACT_MAX_BYTES=${ARTIFACT_MAX_BYTES:-}
       - ARTIFACT_MAX_COUNT=${ARTIFACT_MAX_COUNT:-}
       - ARTIFACT_MAX_TOTAL_BYTES=${ARTIFACT_MAX_TOTAL_BYTES:-}
-      - SIDEBAR_WIDTH=${SIDEBAR_WIDTH:-16rem}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
