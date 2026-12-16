@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Code2 } from "lucide-react";
 import { copyText } from "../lib/clipboard";
+import { useI18n } from "../lib/i18n";
 
 interface CdpEndpointButtonProps {
   cdpUrl: string | null;
 }
 
 export function CdpEndpointButton({ cdpUrl }: CdpEndpointButtonProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   if (!cdpUrl) return null;
@@ -22,8 +24,8 @@ export function CdpEndpointButton({ cdpUrl }: CdpEndpointButtonProps) {
   return (
     <button
       onClick={copyEndpoint}
-      className={`p-1 ${copied ? "text-emerald-400" : "text-gray-500 hover:text-gray-300"}`}
-      title={copied ? "Copied!" : "Copy CDP endpoint URL"}
+      className={`p-1 ${copied ? "text-ok" : "text-ink-muted hover:text-ink-2"}`}
+      title={t(copied ? "Copied!" : "Copy CDP endpoint URL")}
     >
       <Code2 className="h-3.5 w-3.5" />
     </button>

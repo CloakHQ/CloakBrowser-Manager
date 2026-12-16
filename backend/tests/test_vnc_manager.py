@@ -106,6 +106,85 @@ async def test_start_vnc_uses_loopback_public_ip(monkeypatch: pytest.MonkeyPatch
     assert command[public_ip_index + 1] == "127.0.0.1"
 
 
+@pytest.mark.asyncio
+async def test_start_vnc_uses_lightweight_encoding_defaults(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+    for name in ("CLOAK_VNC_FPS", "CLOAK_VNC_QUALITY_MIN", "CLOAK_VNC_QUALITY_MAX", "CLOAK_VNC_THREADS"):
+        monkeypatch.delenv(name, raising=False)
+
+    await VNCManager().start_vnc(display=100, ws_port=6100)
+
+    command = popen.call_args.args[0]
+    def flag(name: str) -> str:
+        return command[command.index(name) + 1]
+    assert flag("-FrameRate") == "30"
+    assert flag("-DynamicQualityMin") == "3"
+    assert flag("-DynamicQualityMax") == "6"
+    assert flag("-RectThreads") == "2"
+    assert flag("-TreatLossless") == "10"
+    assert flag("-CompareFB") == "2"
+
+
+@pytest.mark.asyncio
+async def test_start_vnc_encoding_defaults_can_be_overridden(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+    monkeypatch.setenv("CLOAK_VNC_FPS", "60")
+    monkeypatch.setenv("CLOAK_VNC_QUALITY_MIN", "8")
+    monkeypatch.setenv("CLOAK_VNC_QUALITY_MAX", "5")
+    monkeypatch.setenv("CLOAK_VNC_THREADS", "4")
+
+    await VNCManager().start_vnc(display=100, ws_port=6100)
+
+    command = popen.call_args.args[0]
+    def flag(name: str) -> str:
+        return command[command.index(name) + 1]
+    assert flag("-FrameRate") == "60"
+    # Inverted min/max are normalised so KasmVNC never receives an invalid range.
+    assert flag("-DynamicQualityMin") == "5"
+    assert flag("-DynamicQualityMax") == "8"
+    assert flag("-RectThreads") == "4"
+
+
+@pytest.mark.asyncio
+async def test_start_vnc_uses_per_profile_stream_params(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+    monkeypatch.setenv("CLOAK_VNC_FPS", "15")
+
+    await VNCManager().start_vnc(
+        display=100,
+        ws_port=6100,
+        fps=60,
+        quality_min=8,
+        quality_max=4,
+    )
+
+    command = popen.call_args.args[0]
+    def flag(name: str) -> str:
+        return command[command.index(name) + 1]
+    # Explicit profile values override env defaults; inverted min/max are normalised.
+    assert flag("-FrameRate") == "60"
+    assert flag("-DynamicQualityMin") == "4"
+    assert flag("-DynamicQualityMax") == "8"
+
+
 # ── get_ws_port ──────────────────────────────────────────────────────────────
 
 
@@ -142,6 +221,7 @@ def test_get_status_stopped():
     status = mgr.get_status("nonexistent")
     assert status == {
         "status": "stopped",
+        "state": "stopped",
         "runtime_mode": "docker",
         "viewer_mode": "vnc",
         "vnc_ws_port": None,
@@ -165,6 +245,7 @@ def test_get_status_running():
     status = mgr.get_status("abc")
     assert status == {
         "status": "running",
+        "state": "running",
         "runtime_mode": "docker",
         "viewer_mode": "vnc",
         "vnc_ws_port": 6100,
@@ -172,3 +253,19 @@ def test_get_status_running():
         "cdp_url": "/api/profiles/abc/cdp",
         "last_error": None,
     }
+
+
+@pytest.mark.asyncio
+async def test_start_vnc_accepts_one_fps(monkeypatch: pytest.MonkeyPatch):
+    process = MagicMock()
+    process.poll.return_value = None
+    popen = MagicMock(return_value=process)
+    monkeypatch.setattr("backend.vnc_manager.shutil.which", lambda _: "/usr/bin/Xvnc")
+    monkeypatch.setattr("backend.vnc_manager.subprocess.Popen", popen)
+    monkeypatch.setattr("backend.vnc_manager.asyncio.sleep", AsyncMock())
+    monkeypatch.setattr("builtins.open", mock_open())
+
+    await VNCManager().start_vnc(display=100, ws_port=6100, fps=1)
+
+    command = popen.call_args.args[0]
+    assert command[command.index("-FrameRate") + 1] == "1"

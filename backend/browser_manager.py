@@ -22,6 +22,15 @@ from cloakbrowser.license import (
 )
 
 from . import downloads
+from .lifecycle import (
+    ERROR,
+    RUNNING,
+    STARTING,
+    STOPPED,
+    STOPPING,
+    EventBus,
+    state_event,
+)
 from .runtime import RuntimeConfig, resolve_runtime
 from .vnc_manager import VNCManager
 
@@ -234,6 +243,30 @@ SCREENSHOT_FILENAME = "last_screenshot.jpg"
 SCREENSHOT_INTERVAL = 30.0
 SCREENSHOT_JPEG_QUALITY = 55
 
+# Flags that all choose the browser window's geometry. The wrapper adds
+# --start-maximized on its own unless one of these is already present.
+_WINDOW_GEOMETRY_FLAGS = ("--start-maximized", "--window-size", "--window-position")
+
+
+def _vnc_window_args(profile: dict[str, Any], user_launch_args: list[str]) -> list[str]:
+    """Pin the browser window to the profile's screen in VNC (Linux) mode.
+
+    KasmVNC's X server runs without a window manager, so the wrapper's
+    --start-maximized hint is never honoured: the browser came up at roughly
+    945x939 on a 1920x1080 screen and most of the viewer stayed black. Setting
+    the size explicitly does not depend on a WM. Respect any geometry the user
+    picked themselves.
+    """
+    if any(
+        arg == flag or arg.startswith(flag + "=")
+        for arg in user_launch_args
+        for flag in _WINDOW_GEOMETRY_FLAGS
+    ):
+        return []
+    width = profile.get("screen_width") or 1920
+    height = profile.get("screen_height") or 1080
+    return [f"--window-size={width},{height}", "--window-position=0,0"]
+
 
 
 class ProfileBusyError(RuntimeError):
@@ -258,6 +291,72 @@ class RunningProfile:
     denial_path: str | None = None
 
 
+
+def _version_from_path(path: str) -> str:
+    """Best-effort browser version parsed from a chromium-<ver>[-pro] path."""
+    import re
+    for part in Path(path).parts:
+        m = re.match(r"chromium-([0-9][0-9.]*)", part)
+        if m:
+            return m.group(1).rstrip(".")
+    return "local"
+
+
+def _looks_executable(path: Path) -> bool:
+    try:
+        return path.is_file() and os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def _find_legacy_binary() -> tuple[str, str] | None:
+    """Find a keyless legacy Chromium kernel usable without a license.
+
+    Checks CLOAKBROWSER_BINARY_PATH first, then the CloakBrowser cache dir
+    (CLOAKBROWSER_CACHE_DIR or ~/.cloakbrowser) for chromium-*/chrome builds.
+    Returns (version, path) for the newest candidate, or None.
+    """
+    override = os.environ.get("CLOAKBROWSER_BINARY_PATH")
+    if override:
+        p = Path(override).expanduser()
+        if _looks_executable(p):
+            version = os.environ.get("CLOAKBROWSER_VERSION") or _version_from_path(str(p))
+            return version, str(p)
+
+    cache = os.environ.get("CLOAKBROWSER_CACHE_DIR")
+    cache_dir = Path(cache).expanduser() if cache else Path.home() / ".cloakbrowser"
+    if not cache_dir.is_dir():
+        return None
+
+    candidates: list[tuple[tuple[int, ...], str, str]] = []
+    patterns = ("chromium-*/chrome", "*/chrome", "*/*/chrome", "chrome", "chromium")
+    seen: set[Path] = set()
+    for pattern in patterns:
+        try:
+            matches = list(cache_dir.glob(pattern))
+        except OSError:
+            continue
+        for p in matches:
+            try:
+                rp = p.resolve()
+            except OSError:
+                continue
+            if rp in seen or not _looks_executable(p):
+                continue
+            seen.add(rp)
+            version = _version_from_path(str(p.parent))
+            try:
+                key = tuple(int(x) for x in version.split(".") if x.isdigit())
+            except ValueError:
+                key = (0,)
+            candidates.append((key, version, str(p)))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    _, version, path = candidates[0]
+    return version, path
+
+
 class BrowserManager:
     def __init__(
         self,
@@ -274,6 +373,12 @@ class BrowserManager:
         self.license_tier = "none"
         self.license_plan: str | None = None
         self.binary_version: str | None = None
+        # Actual kernel usability, independent of license state. "licensed" =
+        # downloaded/validated with a key, "local" = legacy/keyless build found
+        # in the cache or via CLOAKBROWSER_BINARY_PATH, "none" = nothing usable.
+        self.binary_ready = False
+        self.binary_source = "none"
+        self.binary_path: str | None = None
         self.running: dict[str, RunningProfile] = {}
         # Last launch failure per profile, surfaced on the status poll and cleared
         # on the next launch. Holds post-handshake denials (out of seats, bad key)
@@ -293,6 +398,9 @@ class BrowserManager:
         self._lock = asyncio.Lock()
         self._cdp_ports: set[int] = set()
         self._auto_launch_task: asyncio.Task | None = None
+        # Lifecycle transitions for SSE subscribers (see backend/lifecycle.py).
+        # Publishing is best-effort: a bus failure must never break a launch.
+        self.events = EventBus()
 
     def resolve_binary_status(self) -> None:
         """Resolve the license tier + binary version and pre-download the binary.
@@ -311,13 +419,35 @@ class BrowserManager:
 
         tier = "none"
         version = None
+        ready = False
+        source = "none"
+        binary_path: str | None = None
 
         key = resolve_license_key(self.license_key)
         if not key:
+            # No license key: an older (legacy) keyless build may still be
+            # usable — e.g. dropped into the cache volume or pointed at by
+            # CLOAKBROWSER_BINARY_PATH. Report what is actually available
+            # instead of claiming the browser is unusable.
+            legacy = _find_legacy_binary()
+            if legacy is not None:
+                version, binary_path = legacy
+                tier = "legacy"
+                ready = True
+                source = "local"
+                logger.info(
+                    "Using legacy keyless browser kernel: version=%s path=%s",
+                    version,
+                    binary_path,
+                )
+            else:
+                logger.info("No license key set and no legacy kernel found: add one in Settings to launch profiles")
             self.license_tier = tier
-            self.license_plan = None
-            self.binary_version = None
-            logger.info("No license key set: add one in Settings to launch profiles")
+            self.license_plan = "legacy" if legacy is not None else None
+            self.binary_version = version
+            self.binary_ready = ready
+            self.binary_source = source
+            self.binary_path = binary_path
             return
 
         try:
@@ -337,17 +467,27 @@ class BrowserManager:
         self.binary_version = version
 
         try:
-            ensure_binary(
+            path = ensure_binary(
                 license_key=self.license_key,
                 release_channel=self.release_channel,
             )
-            logger.info("Binary ready: tier=%s version=%s", tier, version)
+            binary_path = str(path) if path else None
+            if binary_path and Path(binary_path).is_file():
+                ready = True
+                source = "licensed"
+                if not version:
+                    version = _version_from_path(binary_path)
+                    self.binary_version = version
+            logger.info("Binary ready: tier=%s version=%s path=%s", tier, version, binary_path)
         except Exception as exc:
             logger.error(
                 "Binary pre-download failed: %s",
                 exc,
                 exc_info=True,
             )
+        self.binary_ready = ready
+        self.binary_source = source
+        self.binary_path = binary_path
 
     async def launch(self, profile: dict[str, Any]) -> RunningProfile:
         """Launch a browser instance using the configured host runtime."""
@@ -384,6 +524,12 @@ class BrowserManager:
             # status poll doesn't keep showing an old "out of seats" message.
             self._last_errors.pop(profile_id, None)
 
+        # Announce the attempt before the slow work starts (Xvnc, binary, CDP
+        # handshake). Without this the API has nothing to report for the 10-30s
+        # a launch actually takes, which is what made a mid-launch reload look
+        # like "stopped".
+        self._emit_state(profile_id, STARTING)
+
         display: int | None = None
         ws_port: int | None = None
         cdp_port: int | None = None
@@ -408,6 +554,9 @@ class BrowserManager:
                     ws_port,
                     width=profile.get("screen_width", 1920),
                     height=profile.get("screen_height", 1080),
+                    fps=profile.get("vnc_fps"),
+                    quality_min=profile.get("vnc_quality_min"),
+                    quality_max=profile.get("vnc_quality_max"),
                 )
 
             user_launch_args = profile.get("launch_args") or []
@@ -423,6 +572,13 @@ class BrowserManager:
 
             extra_args = self._build_fingerprint_args(profile)
             extra_args += user_launch_args
+            if self.runtime.viewer_mode == "vnc":
+                extra_args += _vnc_window_args(profile, user_launch_args)
+                # Docker's default 64 MB /dev/shm is tiny for a full 1080p
+                # Chromium; exhausting it stalls renderer frames and can freeze
+                # pages. Route shared memory through /tmp instead.
+                if "--disable-dev-shm-usage" not in extra_args:
+                    extra_args.append("--disable-dev-shm-usage")
             extra_args.append("--remote-debugging-address=127.0.0.1")
             # Reopen the tabs the user had open when the profile was last stopped.
             # Chrome's persistent session is saved on disk but only restored when told to.
@@ -451,10 +607,17 @@ class BrowserManager:
                 "license_key": self.license_key,
                 "release_channel": self.release_channel,
             }
-            if display is not None:
+            if display is not None or (self.license_tier == "legacy" and self.binary_path):
                 # No viewport: the wrapper maximizes the window to the profile's
                 # screen, so the page size comes from the real window chrome.
-                launch_options["env"] = {**os.environ, "DISPLAY": f":{display}"}
+                launch_env = {**os.environ}
+                if display is not None:
+                    launch_env["DISPLAY"] = f":{display}"
+                if self.license_tier == "legacy" and self.binary_path:
+                    # Point the wrapper at the keyless legacy build so it skips
+                    # the license-key download path entirely.
+                    launch_env["CLOAKBROWSER_BINARY_PATH"] = self.binary_path
+                launch_options["env"] = launch_env
 
             last_cdp_error: Exception | None = None
             for attempt in range(1, CDP_START_ATTEMPTS + 1):
@@ -565,6 +728,10 @@ class BrowserManager:
             async with self._lock:
                 self.running[profile_id] = running
                 self._launching.discard(profile_id)
+
+            # Handshake (CDP readiness) already succeeded, so this is a real
+            # "the browser is up", not a "we sent the spawn command".
+            self._emit_state(profile_id, RUNNING)
 
             # Periodically snapshot the page so the edit view (and the native
             # running view) can show the last frame. Runs even when the browser
@@ -774,6 +941,9 @@ class BrowserManager:
     def _reserve_stopping(self, profile_id: str) -> None:
         """Mark a context-close in progress for the profile (counted)."""
         self._stopping[profile_id] = self._stopping.get(profile_id, 0) + 1
+        # First reservation only — a nested cleanup is still the same transition.
+        if self._stopping[profile_id] == 1:
+            self._emit_state(profile_id, STOPPING)
 
     def _release_stopping(self, profile_id: str) -> None:
         """Release ONE close reservation; the profile stays active while others remain."""
@@ -782,6 +952,37 @@ class BrowserManager:
             self._stopping[profile_id] = left
         else:
             self._stopping.pop(profile_id, None)
+            # Terminal state: "error" if the close left a denial/crash reason
+            # behind, otherwise a clean "stopped". Publishing the distinction
+            # here means the UI never has to guess why the browser vanished.
+            self._emit_state(
+                profile_id,
+                ERROR if self._last_errors.get(profile_id) else STOPPED,
+            )
+
+    def _emit_state(self, profile_id: str, state: str) -> None:
+        """Publish one lifecycle transition. Best-effort: never raises."""
+        try:
+            self.events.publish(state_event(profile_id, state))
+        except Exception:  # pragma: no cover - defensive; publish is pure put_nowait
+            logger.debug("Lifecycle publish failed for %s -> %s", profile_id, state)
+
+    def current_state(self, profile_id: str) -> str:
+        """Resolve a profile's state from the occupancy sets, not a stored flag.
+
+        Deriving it keeps a single source of truth: every set below is already
+        maintained under ``self._lock`` by the operation that owns it, so there
+        is no second variable that can drift out of sync.
+        """
+        if profile_id in self.running:
+            return RUNNING
+        if profile_id in self._launching:
+            return STARTING
+        if profile_id in self._stopping:
+            return STOPPING
+        if self._last_errors.get(profile_id):
+            return ERROR
+        return STOPPED
 
     def is_active(self, profile_id: str) -> bool:
         """True while a browser owns the profile dir: launching, running or still
@@ -824,11 +1025,18 @@ class BrowserManager:
             self._held.discard(profile_id)
 
     def get_status(self, profile_id: str) -> dict[str, Any]:
-        """Get running status and viewer capabilities for a profile."""
+        """Get the lifecycle state plus viewer capabilities for a profile.
+
+        ``state`` is the five-value lifecycle (starting / running / stopping /
+        stopped / error). ``status`` is kept for backward compatibility with
+        older frontends and the CDP docs: it stays the two-value field, true
+        only while the browser is actually up and serving.
+        """
         running = self.running.get(profile_id)
-        state = "running" if running else "stopped"
+        state = self.current_state(profile_id)
         status = {
-            "status": state,
+            "status": RUNNING if state == RUNNING else STOPPED,
+            "state": state,
             "runtime_mode": self.runtime.runtime_mode,
             "viewer_mode": self.runtime.viewer_mode,
             "vnc_ws_port": running.ws_port if running else None,

@@ -15,8 +15,9 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Profile } from "../lib/api";
+import { profileState, type Profile } from "../lib/api";
 import { StatusIndicator } from "./StatusIndicator";
+import { useI18n } from "../lib/i18n";
 
 interface ProfileListProps {
   profiles: Profile[];
@@ -73,8 +74,8 @@ function filterButtonClass(active: boolean): string {
     "shrink-0 rounded-full border px-2 py-1 text-[11px] font-medium transition-colors",
     "focus:outline-none focus:ring-1 focus:ring-accent/50",
     active
-      ? "border-accent bg-accent text-white"
-      : "border-border bg-surface-2 text-gray-400 hover:bg-surface-3 hover:text-gray-200",
+      ? "border-accent bg-accent text-onaccent"
+      : "border-border bg-surface-2 text-ink-dim hover:bg-surface-3 hover:text-ink",
   ].join(" ");
 }
 
@@ -98,7 +99,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
       }`}
     >
       <div className="flex items-center gap-2">
-        <StatusIndicator status={profile.status} />
+        <StatusIndicator status={profileState(profile)} />
         <span className="text-sm font-medium truncate">{profile.name}</span>
       </div>
       {(profile.tags.length > 0 || profile.notes) && (
@@ -106,7 +107,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
           {profile.tags.map((t) => (
             <span
               key={t.tag}
-              className="shrink-0 max-w-24 truncate text-[10px] px-1.5 py-0.5 rounded-full bg-surface-4 text-gray-400"
+              className="shrink-0 max-w-24 truncate text-[10px] px-1.5 py-0.5 rounded-full bg-surface-4 text-ink-dim"
               style={t.color ? { backgroundColor: `${t.color}20`, color: t.color } : undefined}
               title={t.tag}
             >
@@ -114,7 +115,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
             </span>
           ))}
           {profile.notes && (
-            <span className="min-w-0 truncate text-xs text-gray-500" title={profile.notes}>
+            <span className="min-w-0 truncate text-xs text-ink-muted" title={profile.notes}>
               {profile.notes}
             </span>
           )}
@@ -125,6 +126,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
 }
 
 export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }: ProfileListProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -211,16 +213,16 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
           <h1 className="text-sm font-semibold tracking-tight">CloakBrowser Manager</h1>
         </div>
         {runningCount > 0 && (
-          <div className="text-xs text-gray-500 mb-3">
-            {runningCount} running
+          <div className="text-xs text-ink-muted mb-3">
+            {t("{n} running", { n: runningCount })}
           </div>
         )}
         {/* Search */}
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-500" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted" />
           <input
             type="text"
-            placeholder="Search profiles..."
+            placeholder={t("Search profiles...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input pl-8 py-1.5 text-xs"
@@ -229,27 +231,27 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
         {profiles.length > 0 && (
           <div
             role="group"
-            aria-label="Profile tag filters"
+            aria-label={t("Profile tag filters")}
             className="-mx-1 mt-3 flex flex-wrap gap-1 px-1 pb-1"
           >
             <button
               type="button"
-              aria-label={`All ${profiles.length}`}
+              aria-label={`${t("All")} ${profiles.length}`}
               aria-pressed={filterMode === "all"}
               onClick={selectAll}
               className={filterButtonClass(filterMode === "all")}
             >
-              <span>All</span>
+              <span>{t("All")}</span>
               <span className="ml-1 opacity-70">{profiles.length}</span>
             </button>
             <button
               type="button"
-              aria-label={`Ungrouped ${ungroupedCount}`}
+              aria-label={`${t("Ungrouped")} ${ungroupedCount}`}
               aria-pressed={filterMode === "ungrouped"}
               onClick={selectUngrouped}
               className={filterButtonClass(filterMode === "ungrouped")}
             >
-              <span>Ungrouped</span>
+              <span>{t("Ungrouped")}</span>
               <span className="ml-1 opacity-70">{ungroupedCount}</span>
             </button>
             {tagFilters.map((tag) => (
@@ -273,8 +275,8 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
       {/* Profile list */}
       <div className="flex-1 overflow-y-auto p-2">
         {filtered.length === 0 && (
-          <div className="text-center text-gray-500 text-xs py-8">
-            {profiles.length === 0 ? "No profiles yet" : "No matches"}
+          <div className="text-center text-ink-muted text-xs py-8">
+            {t(profiles.length === 0 ? "No profiles yet" : "No matches")}
           </div>
         )}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -296,7 +298,7 @@ export function ProfileList({ profiles, selectedId, onSelect, onNew, onReorder }
       <div className="p-3 border-t border-border">
         <button onClick={onNew} className="btn-secondary w-full flex items-center justify-center gap-1.5">
           <Plus className="h-3.5 w-3.5" />
-          <span>New Profile</span>
+          <span>{t("New Profile")}</span>
         </button>
       </div>
     </div>

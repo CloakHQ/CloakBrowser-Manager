@@ -385,3 +385,44 @@ def test_duplicate_profile_honours_new_id(tmp_db: Path):
     assert clone["id"] == pid
     assert clone["fingerprint_seed"] == 7
     assert clone["user_data_dir"] == db.user_data_dir_for(pid)
+
+
+# ── VNC stream settings persistence ─────────────────────────────────────────
+
+
+def test_vnc_stream_settings_persist_across_reads_and_updates(tmp_db: Path):
+    created = db.create_profile(
+        "Stream",
+        vnc_fps=12,
+        vnc_quality_min=2,
+        vnc_quality_max=7,
+    )
+    assert created["vnc_fps"] == 12
+    assert created["vnc_quality_min"] == 2
+    assert created["vnc_quality_max"] == 7
+
+    db.update_profile(created["id"], vnc_fps=1, vnc_quality_min=0, vnc_quality_max=1)
+    reloaded = db.get_profile(created["id"])
+    assert reloaded["vnc_fps"] == 1
+    assert reloaded["vnc_quality_min"] == 0
+    assert reloaded["vnc_quality_max"] == 1
+
+    clone = db.duplicate_profile(created["id"])
+    assert clone["vnc_fps"] == 1
+    assert clone["vnc_quality_min"] == 0
+    assert clone["vnc_quality_max"] == 1
+
+
+def test_vnc_stream_settings_get_defaults_when_migrating_old_rows(tmp_db: Path):
+    with db.get_db() as conn:
+        conn.executescript("""
+            DROP TABLE profile_tags; DROP TABLE profiles;
+            CREATE TABLE profiles (id TEXT PRIMARY KEY, name TEXT NOT NULL, fingerprint_seed INTEGER NOT NULL, user_data_dir TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+            INSERT INTO profiles VALUES ('old', 'Legacy', 1, '/data/old', 'created', 'updated');
+        """)
+        conn.commit()
+    db.init_db()
+    old = db.get_profile("old")
+    assert old["vnc_fps"] == 30
+    assert old["vnc_quality_min"] == 3
+    assert old["vnc_quality_max"] == 6

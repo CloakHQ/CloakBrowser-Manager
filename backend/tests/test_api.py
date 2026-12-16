@@ -1446,3 +1446,62 @@ def test_a_proxy_that_never_reached_the_browser_does_not_re_arm(app_client: Test
 ])
 def test_only_download_behaviour_commands_for_the_profile_context_count(frame: str, expected: bool):
     assert main._sets_download_behaviour(frame) is expected
+
+def test_insert_text_success(app_client: TestClient):
+    """Host-side IME text is inserted into the focused page over CDP."""
+    create = app_client.post("/api/profiles", json={"name": "IME"})
+    pid = create.json()["id"]
+
+    mock_running = MagicMock(spec=RunningProfile)
+    mock_running.display = 100
+    mock_running.cdp_port = 5100
+    page = MagicMock()
+    page.is_closed.return_value = False
+    lengths = iter([0, 0, 2])
+
+    async def _frame_eval(script, *args):
+        if "activeElement" in script:
+            return {"ok": True, "len": next(lengths, 2)}
+        return True
+
+    frame = MagicMock()
+    frame.evaluate = AsyncMock(side_effect=_frame_eval)
+    page.main_frame = frame
+    page.frames = [frame]
+    page.evaluate = AsyncMock(return_value=True)
+    cdp = MagicMock()
+    cdp.send = AsyncMock()
+    cdp.detach = AsyncMock()
+    context = MagicMock()
+    context.pages = [page]
+    context.new_cdp_session = AsyncMock(return_value=cdp)
+    mock_running.context = context
+    main.browser_mgr.running[pid] = mock_running
+    try:
+        resp = app_client.post(f"/api/profiles/{pid}/insert-text", json={"text": "你好"})
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+        cdp.send.assert_awaited_once_with("Input.insertText", {"text": "你好"})
+        cdp.detach.assert_awaited_once()
+    finally:
+        main.browser_mgr.running.pop(pid, None)
+
+
+def test_insert_text_not_running(app_client: TestClient):
+    resp = app_client.post("/api/profiles/nonexistent/insert-text", json={"text": "你好"})
+    assert resp.status_code == 404
+
+
+def test_insert_text_no_open_page(app_client: TestClient):
+    create = app_client.post("/api/profiles", json={"name": "IMEEmpty"})
+    pid = create.json()["id"]
+    mock_running = MagicMock(spec=RunningProfile)
+    context = MagicMock()
+    context.pages = []
+    mock_running.context = context
+    main.browser_mgr.running[pid] = mock_running
+    try:
+        resp = app_client.post(f"/api/profiles/{pid}/insert-text", json={"text": "你好"})
+        assert resp.status_code == 409
+    finally:
+        main.browser_mgr.running.pop(pid, None)

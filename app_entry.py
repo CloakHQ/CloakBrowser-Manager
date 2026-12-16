@@ -28,6 +28,9 @@ import webbrowser
 SERVER_URL = "http://127.0.0.1:8080"
 HOST = "127.0.0.1"
 PORT = 8080
+# WebSocket keepalive for the VNC proxy; keep in sync with entrypoint.sh.
+WS_PING_INTERVAL = 60
+WS_PING_TIMEOUT = 120
 WINDOW_TITLE = "CloakBrowser Manager"
 
 
@@ -322,7 +325,19 @@ def main() -> int:
     # Build the Server explicitly (instead of uvicorn.run) and stash it on
     # app.state so the /api/shutdown endpoint can flip should_exit for a clean
     # cross-platform quit from the UI.
-    config = uvicorn.Config(app, host=HOST, port=PORT, log_config=None)
+    # Relax uvicorn's WebSocket keepalive (defaults: 20s ping / 20s pong
+    # timeout). A busy KasmVNC stream can delay pongs for several seconds, and
+    # a 20s timeout was cutting healthy VNC sessions and kicking the viewer back
+    # to the edit page. 60s ping / 120s pong timeout keeps dead sockets detected
+    # while leaving busy ones alone.
+    config = uvicorn.Config(
+        app,
+        host=HOST,
+        port=PORT,
+        log_config=None,
+        ws_ping_interval=WS_PING_INTERVAL,
+        ws_ping_timeout=WS_PING_TIMEOUT,
+    )
     server = uvicorn.Server(config)
     app.state.uvicorn_server = server
 

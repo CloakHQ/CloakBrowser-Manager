@@ -19,6 +19,9 @@ class ProfileCreate(BaseModel):
     locale: str | None = None
     screen_width: int = 1920
     screen_height: int = 1080
+    vnc_fps: int = Field(default=30, ge=1, le=60)
+    vnc_quality_min: int = Field(default=3, ge=0, le=9)
+    vnc_quality_max: int = Field(default=6, ge=0, le=9)
     gpu_family: Literal["auto", "nvidia", "intel"] = "auto"
     humanize: bool = False
     human_preset: Literal["default", "careful"] = "default"
@@ -48,6 +51,9 @@ class ProfileUpdate(BaseModel):
     locale: str | None = Field(default=None)
     screen_width: int | None = None
     screen_height: int | None = None
+    vnc_fps: int | None = Field(default=None, ge=1, le=60)
+    vnc_quality_min: int | None = Field(default=None, ge=0, le=9)
+    vnc_quality_max: int | None = Field(default=None, ge=0, le=9)
     gpu_family: Literal["auto", "nvidia", "intel"] | None = None
     humanize: bool | None = None
     human_preset: Literal["default", "careful"] | None = None
@@ -66,7 +72,11 @@ class ProfileUpdate(BaseModel):
     notes: str | None = Field(default=None)
     tags: list[TagCreate] | None = None
 
-    @field_validator("gpu_family", "search_engine", mode="before")
+    @field_validator(
+        "gpu_family", "search_engine",
+        "vnc_fps", "vnc_quality_min", "vnc_quality_max",
+        mode="before",
+    )
     @classmethod
     def reject_null_choice(cls, value: object) -> object:
         if value is None:
@@ -121,6 +131,9 @@ class ProfileResponse(BaseModel):
     locale: str | None = None
     screen_width: int = 1920
     screen_height: int = 1080
+    vnc_fps: int = 30
+    vnc_quality_min: int = 3
+    vnc_quality_max: int = 6
     gpu_family: Literal["auto", "nvidia", "intel"] = "auto"
     humanize: bool = False
     human_preset: str = "default"
@@ -149,6 +162,9 @@ class ProfileResponse(BaseModel):
     sort_order: int = 0
     tags: list[TagResponse] = Field(default_factory=list)
     status: str = "stopped"
+    # Five-value lifecycle (starting/running/stopping/stopped/error). `status`
+    # above stays the legacy two-value field; see BrowserManager.get_status().
+    state: str = "stopped"
     runtime_mode: RuntimeMode = "docker"
     viewer_mode: ViewerMode = "vnc"
     vnc_ws_port: int | None = None
@@ -172,6 +188,8 @@ class StatusResponse(BaseModel):
     running_count: int
     binary_version: str
     license_tier: str = "none"
+    binary_ready: bool = False
+    binary_source: str = "none"  # "licensed" | "local" | "none"
     profiles_total: int
     host_os: HostOS
     runtime_mode: RuntimeMode
@@ -215,6 +233,12 @@ class ProfileStatusResponse(BaseModel):
 
 class ClipboardRequest(BaseModel):
     text: str = Field(max_length=1_048_576)
+
+
+class InsertTextRequest(BaseModel):
+    """Text committed by an IME (e.g. Chinese pinyin) on the host, inserted
+    into the focused editable element of the remote page over CDP."""
+    text: str = Field(min_length=1, max_length=100_000)
 
 
 class ProxyTestRequest(BaseModel):

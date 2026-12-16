@@ -6,6 +6,21 @@ export type HostOS = "windows" | "macos" | "linux";
 export type RuntimeMode = "native" | "docker";
 export type ViewerMode = "native-window" | "vnc";
 
+/**
+ * Five-value profile lifecycle pushed by the server.
+ *
+ * `status` below is the legacy two-value field and now means only "is a browser
+ * serving right now". The transitional states are what make a launch or a stop
+ * visible: starting covers the binary/Xvnc/CDP handshake, stopping covers
+ * Chromium flushing the profile directory before it exits.
+ */
+export type ProfileLifecycleState =
+  | "starting"
+  | "running"
+  | "stopping"
+  | "stopped"
+  | "error";
+
 export interface ProfileFile {
   id: string;
   profile_id: string;
@@ -28,6 +43,9 @@ export interface Profile {
   locale: string | null;
   screen_width: number;
   screen_height: number;
+  vnc_fps: number;
+  vnc_quality_min: number;
+  vnc_quality_max: number;
   gpu_family: "auto" | "nvidia" | "intel";
   humanize: boolean;
   human_preset: string;
@@ -50,6 +68,9 @@ export interface Profile {
   sort_order: number;
   tags: { tag: string; color: string | null }[];
   status: "running" | "stopped";
+  /** Lifecycle state. Optional so fixtures/profiles from an older server still
+   *  type-check; treat a missing value as `status`. */
+  state?: ProfileLifecycleState;
   runtime_mode: RuntimeMode;
   viewer_mode: ViewerMode;
   vnc_ws_port: number | null;
@@ -73,6 +94,9 @@ export interface ProfileCreateData {
   locale?: string | null;
   screen_width?: number;
   screen_height?: number;
+  vnc_fps?: number;
+  vnc_quality_min?: number;
+  vnc_quality_max?: number;
   gpu_family?: "auto" | "nvidia" | "intel";
   humanize?: boolean;
   human_preset?: string;
@@ -115,7 +139,9 @@ export interface ProxyTestResult {
 export interface SystemStatus {
   running_count: number;
   binary_version: string;
-  license_tier: string; // "pro" | "free" | "none"
+  license_tier: string; // "pro" | "free" | "legacy" | "none"
+  binary_ready: boolean;
+  binary_source: string; // "licensed" | "local" | "none"
   profiles_total: number;
   host_os: HostOS;
   runtime_mode: RuntimeMode;
@@ -317,4 +343,48 @@ export const api = {
 
   getClipboard: (id: string) =>
     request<{ text: string }>(`/api/profiles/${id}/clipboard`),
+
+  insertText: (id: string, text: string) =>
+    request<{ ok: boolean }>(`/api/profiles/${id}/insert-text`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };
+
+/** Lifecycle path for the SSE stream (kept in sync with backend main.SSE_PATH). */
+export const EVENTS_PATH = "/api/events";
+
+export interface ProfileStateEvent {
+  type: "profile";
+  id: string;
+  state: ProfileLifecycleState;
+}
+
+export interface ProfileSnapshotEvent {
+  type: "snapshot";
+  profiles: { id: string; state: ProfileLifecycleState }[];
+}
+
+export type ProfileStreamEvent = ProfileStateEvent | ProfileSnapshotEvent;
+
+/**
+ * Resolve the lifecycle state of a profile, tolerating an older server that
+ * only sends the two-value `status`.
+ */
+export function profileState(profile: Profile): ProfileLifecycleState {
+  return profile.state ?? (profile.status === "running" ? "running" : "stopped");
+}
+
+/**
+ * Open the lifecycle stream. The browser sends the auth cookie automatically,
+ * so no token handling is needed here; the server also accepts `?token=` for
+ * non-cookie clients.
+ *
+ * Returns null where EventSource does not exist (jsdom in tests, very old
+ * embedded webviews): the caller then falls back to polling.
+ */
+export function openProfileStream(): EventSource | null {
+  if (typeof EventSource === "undefined") return null;
+  return new EventSource(EVENTS_PATH);
+}
+

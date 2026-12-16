@@ -1,5 +1,6 @@
 import { ArrowUpCircle, X } from "lucide-react";
 import { api, type UpdateInfo } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 
 /**
  * Thin dismissible bar shown at the top of the app when a newer Manager
@@ -13,6 +14,7 @@ export function UpdateBanner({
   info: UpdateInfo;
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   const openRelease = () => {
     if (!info.release_url) return;
     // Open in the host's default browser. The backend runs locally, so this
@@ -21,23 +23,27 @@ export function UpdateBanner({
   };
 
   return (
-    <div className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-cyan-500/10 border-b border-cyan-500/30 text-cyan-300">
+    <div className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-info/10 border-b border-info/30 text-info">
       <ArrowUpCircle className="h-3.5 w-3.5 flex-shrink-0" />
       <span>
-        CloakBrowser Manager{" "}
-        <span className="font-mono font-medium">{info.latest}</span> is available.
+        {t("CloakBrowser Manager {version} is available.").split("{version}").map((part, i) => (
+          <span key={i}>
+            {i > 0 && <span className="font-mono font-medium">{info.latest}</span>}
+            {part}
+          </span>
+        ))}
       </span>
       <button
         onClick={openRelease}
-        className="font-medium underline underline-offset-2 hover:text-cyan-200"
+        className="font-medium underline underline-offset-2 hover:text-info"
       >
-        Download
+        {t("Download")}
       </button>
       <button
         onClick={onDismiss}
-        className="ml-1 p-0.5 text-cyan-400/70 hover:text-cyan-200"
-        title="Dismiss"
-        aria-label="Dismiss update notification"
+        className="ml-1 p-0.5 text-info/70 hover:text-info"
+        title={t("Dismiss")}
+        aria-label={t("Dismiss update notification")}
       >
         <X className="h-3.5 w-3.5" />
       </button>

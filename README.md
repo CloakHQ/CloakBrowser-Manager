@@ -32,6 +32,28 @@ Open a profile and you don't get a new tab, you get a different computer: its ow
 
 Windows and macOS launch browsers directly in native desktop windows; Linux keeps the Docker/KasmVNC server experience.
 
+## Screenshots
+
+**Profiles** — every profile in the sidebar with its tags and notes; search, filter by tag, and see each profile's live state (stopped, starting, running, stopping, error). Selecting one opens its editor.
+
+<img src="assets/screenshots/profiles.png" width="820" alt="Profile list and editor">
+
+**New profile** — fingerprint seed, proxy, timezone/locale (or auto-detect from the proxy exit), screen, GPU family, behavior, compatibility, tags, extensions, launch arguments, and notes.
+
+<img src="assets/screenshots/new-profile.png" width="820" alt="New profile form">
+
+**Settings** — the CloakBrowser license key and release channel.
+
+<img src="assets/screenshots/settings.png" width="820" alt="Settings">
+
+**Appearance** — one icon in the top bar opens the appearance panel: four theme choices (Light, Dark, System, Poster), three text sizes, and accent / text colours whose hover, soft fill and border shades are derived automatically.
+
+<img src="assets/screenshots/appearance.png" width="820" alt="Appearance panel with theme, text size and colour options">
+
+**Sign in** — shown only when `AUTH_TOKEN` is set (optional login screen).
+
+<img src="assets/screenshots/login.png" width="820" alt="Login">
+
 ### Windows and macOS
 
 Download the installer from the [latest release](https://github.com/CloakHQ/CloakBrowser-Manager/releases) and run it:

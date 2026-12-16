@@ -23,11 +23,12 @@ from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import unquote_to_bytes, urlparse
+from typing import Any
+from urllib.parse import parse_qsl, unquote_to_bytes, urlparse
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import starlette.requests
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -71,6 +72,7 @@ from .models import (
     StatusResponse,
     TagResponse,
     UpdateCheckResponse,
+    InsertTextRequest,
 )
 from .runtime import bundle_dir
 from .settings_store import load_settings, save_settings
@@ -143,6 +145,12 @@ RELEASE_CHANNEL: str | None = _resolve_setting(
 # Paths that bypass authentication even when AUTH_TOKEN is set
 _AUTH_EXEMPT = frozenset({"/api/auth/status", "/api/auth/login", "/api/health"})
 
+# Lifecycle transitions pushed to the browser over SSE. Kept next to the auth
+# list because the endpoint is the one place that accepts a `?token=` (an
+# EventSource cannot send an Authorization header).
+SSE_PATH = "/api/events"
+SSE_KEEPALIVE_SECONDS = 15
+
 
 def _check_auth(scope: Scope) -> bool:
     """Check if the request has a valid auth token (header or cookie)."""
@@ -169,6 +177,15 @@ def _check_auth(scope: Scope) -> bool:
                 if cookie_val and hmac.compare_digest(cookie_val, AUTH_TOKEN):
                     return True
             break
+
+    # EventSource cannot set an Authorization header. Accept the token as a
+    # query parameter, but ONLY on the event stream path: everywhere else a
+    # token in the URL would end up in proxy logs, browser history and Referer
+    # headers.
+    if scope.get("path") == SSE_PATH:
+        for key, value in parse_qsl(scope.get("query_string", b"").decode("latin-1")):
+            if key == "token" and value and hmac.compare_digest(value, AUTH_TOKEN):
+                return True
 
     return False
 
@@ -379,6 +396,19 @@ def _scan_kasmvnc_clipboard(data: bytes) -> tuple[str, int, str | None]:
 _CLIP_MIME_PREFIX_RE = re.compile(rb"^[A-Za-z0-9!#$&^_.+;=/\- ]*$")
 
 
+# Cheap pre-filter for an embedded BinaryClipboard message. Compressed
+# FramebufferUpdate payloads contain 0xB4 roughly once per 256 bytes; scanning
+# for every 0xB4 in Python (and checking mime at each hit) made the proxy spend
+# milliseconds per 1080p frame, stalling VNC. Requiring the full structure
+# (0xB4, count 1..8, 4 flags bytes, mime_len, printable "type/subtype") inside
+# one C-level regex makes ordinary pixel data effectively never match.
+_EMBEDDED_CLIP_HINT_RE = re.compile(
+    rb"\xb4[\x01-\x08].{4}(?P<mime_len>.)"
+    rb"(?P<mime>[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+;=/\- ]*)",
+    re.DOTALL,
+)
+
+
 def _find_embedded_clipboard(data: bytes) -> int | None:
     """Find a clipboard message that starts in the middle of a frame.
 
@@ -387,16 +417,19 @@ def _find_embedded_clipboard(data: bytes) -> int | None:
     the end of the frame (or continue into the next one). To avoid mistaking pixel
     data for it, the first entry's mime type must be fully present and valid.
     """
-    pos = data.find(b"\xb4", 1)
-    while pos != -1:
-        if pos + 7 <= len(data) and 1 <= data[pos + 1] <= 8:
-            mime_len = data[pos + 6]
-            end = pos + 7 + mime_len
-            if mime_len >= 3 and end + 4 <= len(data) and _CLIP_MIME_RE.match(data[pos + 7:end]):
-                status, length, _ = _scan_kasmvnc_clipboard(data[pos:])
-                if status == _CLIP_PARTIAL or (status == _CLIP_OK and pos + length == len(data)):
-                    return pos
-        pos = data.find(b"\xb4", pos + 1)
+    if b"\xb4" not in data:
+        return None
+    for match in _EMBEDDED_CLIP_HINT_RE.finditer(data, 1):
+        mime_len = match.group("mime_len")[0]
+        mime = match.group("mime")
+        if mime_len < 3 or mime_len != len(mime):
+            continue
+        pos = match.start()
+        if pos + 7 + mime_len + 4 > len(data):
+            continue
+        status, length, _ = _scan_kasmvnc_clipboard(data[pos:])
+        if status == _CLIP_PARTIAL or (status == _CLIP_OK and pos + length == len(data)):
+            return pos
     return None
 
 
@@ -564,8 +597,10 @@ def _filter_rfb_client_messages(data: bytes) -> bytes:
             # Extension type (150, 248, etc.) — skip but continue parsing
             _log.debug("RFB filter: SKIP extension type=%d len=%d at offset=%d (msg #%d in frame)", msg_type, msg_len, offset, msg_idx)
         offset += msg_len
+    # PointerEvents always grow 6 -> 11 bytes, so the lengths differ on almost
+    # every frame; keep this at DEBUG or a real mouse fills the log in minutes.
     if len(result) != len(data):
-        _log.info("RFB filter: input=%d output=%d (delta %+d bytes)", len(data), len(result), len(result) - len(data))
+        _log.debug("RFB filter: input=%d output=%d (delta %+d bytes)", len(data), len(result), len(result) - len(data))
     return bytes(result)
 
 
@@ -669,6 +704,65 @@ def _profile_response(profile: dict) -> ProfileResponse:
 @app.get("/api/profiles", response_model=list[ProfileResponse])
 async def list_profiles():
     return [_profile_response(profile) for profile in db.list_profiles()]
+
+
+def _sse_frame(event: dict) -> str:
+    """One SSE frame. Compact JSON: a frame must never contain a newline."""
+    return f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
+
+
+@app.get(SSE_PATH)
+async def profile_events():
+    """Push profile lifecycle transitions instead of making the UI poll.
+
+    Frames:
+      * ``{"type":"snapshot","profiles":[{"id","state"},…]}`` on connect, so a
+        client that subscribes late converges without a second round trip to
+        ``/api/profiles``.
+      * ``{"type":"profile","id":…,"state":…}`` on every transition. The state
+        is one of starting / running / stopping / stopped / error — see
+        backend/lifecycle.py for why those five exist.
+      * ``: ping`` every ``SSE_KEEPALIVE_SECONDS``. Keeps idle-connection
+        reapers and proxies from dropping a healthy stream, and gives the
+        client an explicit liveness signal.
+
+    Events are snapshots, not deltas, so a client that misses one (throttled
+    tab, reconnect) is corrected by the next.
+    """
+    queue = browser_mgr.events.subscribe()
+
+    async def stream():
+        try:
+            yield _sse_frame(
+                {
+                    "type": "snapshot",
+                    "profiles": [
+                        {"id": profile["id"], "state": browser_mgr.current_state(profile["id"])}
+                        for profile in db.list_profiles()
+                    ],
+                }
+            )
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=SSE_KEEPALIVE_SECONDS)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                yield _sse_frame(event)
+        finally:
+            # Runs on client disconnect, server shutdown, or a write error.
+            browser_mgr.events.unsubscribe(queue)
+            logger.debug("SSE client gone, %d subscriber(s) left", browser_mgr.events.subscriber_count)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",  # nginx must not buffer a stream
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @app.post("/api/profiles/test-proxy", response_model=ProxyTestResponse)
@@ -1180,6 +1274,8 @@ async def get_system_status():
         running_count=len(browser_mgr.running),
         binary_version=binary_version,
         license_tier=browser_mgr.license_tier,
+        binary_ready=getattr(browser_mgr, "binary_ready", False),
+        binary_source=getattr(browser_mgr, "binary_source", "none"),
         profiles_total=len(profiles),
         host_os=browser_mgr.runtime.host_os,
         runtime_mode=browser_mgr.runtime.runtime_mode,
@@ -1411,6 +1507,147 @@ async def set_clipboard(profile_id: str, body: ClipboardRequest):
     return {"ok": True}
 
 
+@app.post("/api/profiles/{profile_id}/insert-text")
+async def insert_text(profile_id: str, body: InsertTextRequest):
+    """Insert host-side IME text (Chinese, Japanese, emoji…) into the focused
+    field of the remote page. noVNC only forwards raw key events and cannot
+    carry IME composition, so the Manager UI captures the composition in a
+    normal input and delivers the committed text over CDP Input.insertText.
+    """
+    running = browser_mgr.running.get(profile_id)
+    if not running:
+        raise HTTPException(status_code=404, detail="Profile not running")
+
+    context = running.context
+    try:
+        pages = [page for page in context.pages if not page.is_closed()]
+    except Exception as exc:
+        logger.debug("insert-text: could not list pages: %s", exc)
+        pages = []
+    if not pages:
+        raise HTTPException(status_code=409, detail="No open page to type into")
+
+    # What has DOM focus in this page (including cross-origin iframes)?
+    # Returns {ok, len}; ok=False means no editable field is focused, so typing
+    # would silently do nothing. This is also the best signal for finding the
+    # tab the user is actually interacting with in VNC: Chromium under
+    # automation can report every tab as visible/focused, but only the tab the
+    # user clicked into has a focused editable element.
+    _ACTIVE_INFO_JS = """() => {
+        const el = document.activeElement;
+        if (!el) return { ok: false, len: -1 };
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+            if (el.disabled || el.readOnly) return { ok: false, len: -1 };
+            return { ok: true, len: (el.value || '').length };
+        }
+        if (el.isContentEditable) {
+            return { ok: true, len: (el.innerText || el.textContent || '').length };
+        }
+        return { ok: false, len: -1 };
+    }"""
+
+    async def _focus_snapshot(pg: Any) -> tuple[dict[str, Any], Any]:
+        """Return (info, frame) for the first frame with a focused field."""
+        frames = [pg.main_frame]
+        try:
+            frames.extend(f for f in pg.frames if f is not pg.main_frame)
+        except Exception:
+            pass
+        for frame in frames:
+            try:
+                info = await frame.evaluate(_ACTIVE_INFO_JS)
+            except Exception:
+                continue
+            if isinstance(info, dict) and info.get("ok") is True:
+                return info, frame
+        return {"ok": False, "len": -1}, pg.main_frame
+
+    async def _score(page: Any) -> int:
+        score = 0
+        info, _ = await _focus_snapshot(page)
+        if info.get("ok") is True:
+            score += 10
+        try:
+            if await page.evaluate("document.visibilityState === 'visible'"):
+                score += 2
+            if await page.evaluate("document.hasFocus()"):
+                score += 1
+        except Exception:
+            pass
+        return score
+
+    scored: list[tuple[int, int, Any]] = []
+    for idx, candidate in enumerate(pages):
+        scored.append((await _score(candidate), idx, candidate))
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    page = scored[0][2]
+
+    before, target_frame = await _focus_snapshot(page)
+    if before.get("ok") is not True:
+        raise HTTPException(
+            status_code=409,
+            detail="No focused input field in the remote page — click the field in the browser view first.",
+        )
+
+    cdp = None
+    first_error: Exception | None = None
+    try:
+        cdp = await context.new_cdp_session(page)
+        await cdp.send("Input.insertText", {"text": body.text})
+    except Exception as exc:
+        first_error = exc
+        logger.warning("insert-text: CDP Input.insertText failed for %s: %s", profile_id, exc)
+    finally:
+        if cdp is not None:
+            try:
+                await cdp.detach()
+            except Exception:
+                pass
+
+    async def _changed() -> bool:
+        """True if the focused field grew."""
+        after, _ = await _focus_snapshot(page)
+        if after.get("ok") is not True:
+            return False
+        old_len = before.get("len")
+        new_len = after.get("len")
+        if not isinstance(old_len, int) or not isinstance(new_len, int):
+            # Unmeasurable field: trust CDP if it did not error.
+            return first_error is None
+        return new_len != old_len
+
+    changed = await _changed()
+    if not changed:
+        # Fallbacks for stubborn editors (shadow DOM, framework-controlled
+        # inputs): Playwright's insert_text, then execCommand('insertText')
+        # evaluated in the frame that owns the focused field.
+        for label, action in (
+            ("keyboard.insert_text", lambda: page.keyboard.insert_text(body.text)),
+            (
+                "execCommand",
+                lambda: target_frame.evaluate(
+                    "(text) => document.execCommand('insertText', false, text)", body.text
+                ),
+            ),
+        ):
+            try:
+                await action()
+            except Exception as exc:
+                logger.debug("insert-text fallback %s failed: %s", label, exc)
+                continue
+            changed = await _changed()
+            if changed:
+                break
+
+    if not changed:
+        detail = "Text could not be inserted into the focused field."
+        if first_error is not None:
+            detail = f"{detail} ({first_error})"
+        raise HTTPException(status_code=502, detail=detail)
+    return {"ok": True}
+
+
 @app.get("/api/profiles/{profile_id}/clipboard")
 async def get_clipboard(profile_id: str):
     """Read the VNC session's clipboard.
@@ -1586,9 +1823,12 @@ async def vnc_proxy(websocket: WebSocket, profile_id: str):
                 try:
                     while True:
                         try:
-                            msg = await asyncio.wait_for(
-                                vnc_ws.recv(), _CLIP_PARTIAL_TIMEOUT if pending else None,
-                            )
+                            if pending:
+                                msg = await asyncio.wait_for(
+                                    vnc_ws.recv(), _CLIP_PARTIAL_TIMEOUT,
+                                )
+                            else:
+                                msg = await vnc_ws.recv()
                         except asyncio.TimeoutError:
                             # The rest never came; release what was held so the stream can't stall.
                             logger.warning("VNC proxy [v->c]: flushing %d held bytes after timeout", len(pending))

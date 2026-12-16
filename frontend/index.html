@@ -1,12 +1,47 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="dark" data-text="standard">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CloakBrowser Manager</title>
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="preconnect" href="https://miaoda.feishu.cn" />
+    <link
+      rel="stylesheet"
+      href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Archivo:ital,wght@0,700;0,900;1,900&display=swap"
+    />
+    <script>
+      // Resolve the theme before first paint so there is no light/dark flash.
+      // Keys and resolution rules mirror src/lib/theme.ts.
+      (function () {
+        try {
+          var root = document.documentElement;
+          var choice = localStorage.getItem("cloak.theme") || "dark";
+          var prefersDark =
+            window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var resolved =
+            choice === "system" ? (prefersDark ? "dark" : "light") : choice;
+          if (resolved !== "light" && resolved !== "dark" && resolved !== "poster") {
+            resolved = "dark";
+          }
+          root.setAttribute("data-theme", resolved);
+          var text = localStorage.getItem("cloak.text");
+          if (text === "compact" || text === "standard" || text === "comfortable") {
+            root.setAttribute("data-text", text);
+          }
+          var accent = localStorage.getItem("cloak.accent");
+          if (accent && /^#[0-9a-fA-F]{6}$/.test(accent)) {
+            root.style.setProperty("--accent", accent);
+          }
+          var ink = localStorage.getItem("cloak.ink");
+          if (ink && /^#[0-9a-fA-F]{6}$/.test(ink)) {
+            root.style.setProperty("--text", ink);
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-surface-0 text-gray-100 antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

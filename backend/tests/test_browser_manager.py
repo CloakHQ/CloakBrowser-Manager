@@ -14,6 +14,7 @@ from backend.browser_manager import (
     _normalize_proxy,
     _validate_proxy,
     _validate_transparent_proxy,
+    _vnc_window_args,
     BrowserManager,
     ProfileBusyError,
     RunningProfile,
@@ -246,6 +247,40 @@ def test_launch_args_none_no_effect():
     assert len(args) == base_count
 
 
+# ── _vnc_window_args ─────────────────────────────────────────────────────────
+
+
+def test_vnc_window_args_pin_window_to_profile_screen():
+    """KasmVNC has no window manager to honour --start-maximized, so the size is explicit."""
+    assert _vnc_window_args({"screen_width": 1920, "screen_height": 1080}, []) == [
+        "--window-size=1920,1080",
+        "--window-position=0,0",
+    ]
+
+
+def test_vnc_window_args_fall_back_to_default_screen():
+    assert _vnc_window_args({}, []) == ["--window-size=1920,1080", "--window-position=0,0"]
+
+
+@pytest.mark.parametrize(
+    "user_args",
+    [
+        ["--window-size=1280,720"],
+        ["--window-size", "1280,720"],
+        ["--window-position=10,10"],
+        ["--start-maximized"],
+    ],
+)
+def test_vnc_window_args_respect_user_geometry(user_args):
+    assert _vnc_window_args({"screen_width": 1920, "screen_height": 1080}, user_args) == []
+
+
+def test_vnc_window_args_ignore_unrelated_flags():
+    assert _vnc_window_args(
+        {"screen_width": 2560, "screen_height": 1440}, ["--no-first-run"]
+    ) == ["--window-size=2560,1440", "--window-position=0,0"]
+
+
 # ── runtime-specific launch behavior ─────────────────────────────────────────
 
 
@@ -258,6 +293,9 @@ def _launch_profile(tmp_path: Path) -> dict:
         "user_data_dir": str(user_data_dir),
         "screen_width": 1920,
         "screen_height": 1080,
+        "vnc_fps": 20,
+        "vnc_quality_min": 2,
+        "vnc_quality_max": 5,
         "launch_args": [],
     }
 
@@ -290,6 +328,7 @@ async def test_native_launch_skips_vnc_and_display(monkeypatch, tmp_path: Path):
     assert "--remote-debugging-address=127.0.0.1" in options["args"]
     assert options["headless"] is False
     assert options["extension_paths"] == []
+    assert not any(a.startswith("--window-size=") for a in options["args"])
 
 
 @pytest.mark.asyncio
@@ -352,11 +391,20 @@ async def test_docker_launch_keeps_vnc_display(monkeypatch, tmp_path: Path, tmp_
     assert running.display == 100
     assert running.ws_port == 6100
     manager.vnc.start_vnc.assert_awaited_once()
+    assert manager.vnc.start_vnc.await_args.kwargs == {
+        "width": 1920,
+        "height": 1080,
+        "fps": 20,
+        "quality_min": 2,
+        "quality_max": 5,
+    }
     context.add_init_script.assert_awaited_once()
     options = launch.await_args.kwargs
     assert options["env"]["DISPLAY"] == ":100"
     assert "viewport" not in options
     assert "--use-angle=swiftshader" in options["args"]
+    assert "--window-size=1920,1080" in options["args"]
+    assert "--window-position=0,0" in options["args"]
 
 
 @pytest.mark.asyncio
