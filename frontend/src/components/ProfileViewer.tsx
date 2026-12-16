@@ -352,7 +352,12 @@ export function ProfileViewer({
       setImeSent(true);
       window.setTimeout(() => setImeSent(false), 1500);
     } catch (err) {
-      setImeError(err instanceof Error ? err.message : t("Could not insert text"));
+      const message = err instanceof Error ? err.message : "";
+      setImeError(
+        message.includes("No focused input field")
+          ? t("Click the text field in the browser view first, then send again.")
+          : message || t("Could not insert text"),
+      );
     } finally {
       setImeSending(false);
     }
@@ -366,7 +371,12 @@ export function ProfileViewer({
     if (!stageRef.current) return;
     if (!document.fullscreenElement) {
       if (typeof stageRef.current.requestFullscreen === "function") {
-        stageRef.current.requestFullscreen().catch(() => setPseudoFullscreen(true));
+        stageRef.current
+          .requestFullscreen()
+          .catch(() => {
+            setFullscreen(false);
+            setPseudoFullscreen(true);
+          });
         setFullscreen(true);
       } else {
         // iOS Safari has no element fullscreen: fill the viewport with CSS.
@@ -494,7 +504,7 @@ export function ProfileViewer({
         {textInputOpen && (
           <div
             data-testid="ime-input-panel"
-            className="absolute left-1/2 top-3 z-30 flex w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col gap-1.5 rounded-md border border-border bg-surface-2/95 p-2.5 shadow-none"
+            className={`absolute left-1/2 ${fullscreen || pseudoFullscreen ? "top-14" : "top-3"} z-30 flex w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col gap-1.5 rounded-md border border-border bg-surface-2/95 p-2.5 shadow-none`}
             onKeyDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-1.5">
@@ -610,25 +620,76 @@ export function ProfileViewer({
             </div>
           </div>
         )}
-      </div>
 
-      {builtInKeyboardOpen && (
-        <MobileKeyboard
-          sendKey={(keysym, code, down) => {
-            try {
-              rfbRef.current?.sendKey(keysym, code, down);
-            } catch (err) {
-              console.debug("[vnc] sendKey failed:", err);
-            }
-          }}
-          onSwitchToIme={() => {
-            setBuiltInKeyboardOpen(false);
-            setTextInputOpen(true);
-            setImeError(null);
-          }}
-          onClose={() => setBuiltInKeyboardOpen(false)}
-        />
-      )}
+        {/* Fullscreen needs its own controls: the toolbar above is outside the
+            fullscreen element and disappears. This floating pill lives inside
+            the stage so it stays reachable in real fullscreen and iOS pseudo
+            fullscreen alike. */}
+        {(fullscreen || pseudoFullscreen) && (
+          <div
+            data-testid="fullscreen-floating-bar"
+            className="absolute right-2 top-2 z-40 flex items-center gap-1 rounded-full border border-border bg-surface-2/90 p-1 shadow-none"
+          >
+            <button
+              type="button"
+              data-testid="floating-keyboard-toggle"
+              className={`rounded-full p-1.5 ${builtInKeyboardOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+              title={t("Built-in keyboard")}
+              aria-label={t("Built-in keyboard")}
+              aria-pressed={builtInKeyboardOpen}
+              onClick={() => setBuiltInKeyboardOpen((v) => !v)}
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-testid="floating-ime-toggle"
+              className={`rounded-full p-1.5 ${textInputOpen ? "text-accent" : "text-ink-muted hover:text-ink-2"}`}
+              title={t("Open text input")}
+              aria-label={t("Open text input")}
+              aria-pressed={textInputOpen}
+              onClick={() => {
+                setTextInputOpen((v) => !v);
+                setImeError(null);
+              }}
+            >
+              <Languages className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-testid="floating-exit-fullscreen"
+              className="rounded-full p-1.5 text-ink-muted hover:text-ink-2"
+              title={t("Exit fullscreen")}
+              aria-label={t("Exit fullscreen")}
+              onClick={toggleFullscreen}
+            >
+              <Minimize2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Keyboard floats over the bottom of the VNC stage instead of sitting
+            outside it, so it remains visible inside the fullscreen element. */}
+        {builtInKeyboardOpen && (
+          <div className="absolute inset-x-0 bottom-0 z-40" data-testid="mobile-keyboard-overlay">
+            <MobileKeyboard
+              sendKey={(keysym, code, down) => {
+                try {
+                  rfbRef.current?.sendKey(keysym, code, down);
+                } catch (err) {
+                  console.debug("[vnc] sendKey failed:", err);
+                }
+              }}
+              onSwitchToIme={() => {
+                setBuiltInKeyboardOpen(false);
+                setTextInputOpen(true);
+                setImeError(null);
+              }}
+              onClose={() => setBuiltInKeyboardOpen(false)}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

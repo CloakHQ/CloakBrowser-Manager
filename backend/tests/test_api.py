@@ -1457,6 +1457,17 @@ def test_insert_text_success(app_client: TestClient):
     mock_running.cdp_port = 5100
     page = MagicMock()
     page.is_closed.return_value = False
+    lengths = iter([0, 0, 2])
+
+    async def _frame_eval(script, *args):
+        if "activeElement" in script:
+            return {"ok": True, "len": next(lengths, 2)}
+        return True
+
+    frame = MagicMock()
+    frame.evaluate = AsyncMock(side_effect=_frame_eval)
+    page.main_frame = frame
+    page.frames = [frame]
     page.evaluate = AsyncMock(return_value=True)
     cdp = MagicMock()
     cdp.send = AsyncMock()

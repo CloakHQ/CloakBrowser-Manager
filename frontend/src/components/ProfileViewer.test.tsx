@@ -245,4 +245,46 @@ describe("ProfileViewer noVNC integration", () => {
     expect(rfb.sendKey).toHaveBeenNthCalledWith(4, 0xffe3, "ControlLeft", false);
     expect(screen.getAllByRole("button", { name: "CTRL" })[0].getAttribute("aria-pressed")).toBe("false");
   });
+
+  it("fullscreen shows a floating bar inside the stage that opens the keyboard and Chinese input", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+
+    expect(screen.queryByTestId("fullscreen-floating-bar")).toBeNull();
+    // jsdom has no requestFullscreen: this exercises the CSS pseudo-fullscreen path.
+    fireEvent.click(screen.getByTitle("Fullscreen"));
+    const bar = screen.getByTestId("fullscreen-floating-bar");
+    const stage = bar.parentElement as HTMLElement;
+    expect(stage.className).toContain("fixed inset-0");
+
+    fireEvent.click(screen.getByTestId("floating-keyboard-toggle"));
+    const keyboard = screen.getByTestId("mobile-keyboard");
+    expect(stage.contains(keyboard)).toBe(true);
+    expect(stage.contains(screen.getByTestId("mobile-keyboard-overlay"))).toBe(true);
+
+    fireEvent.click(screen.getByTestId("floating-ime-toggle"));
+    const imePanel = screen.getByTestId("ime-input-panel");
+    expect(stage.contains(imePanel)).toBe(true);
+    // Panel drops below the floating bar so the two do not overlap.
+    expect(imePanel.className).toContain("top-14");
+
+    fireEvent.click(screen.getByTestId("floating-exit-fullscreen"));
+    expect(screen.queryByTestId("fullscreen-floating-bar")).toBeNull();
+    expect(stage.className).not.toContain("fixed inset-0");
+  });
+
+  it("shows a clear hint when the remote page has no focused input field", async () => {
+    renderViewer();
+    await waitFor(() => expect(created).toHaveBeenCalledOnce());
+    const errSpy = vi.spyOn(api, "insertText").mockRejectedValue(
+      new Error("No focused input field in the remote page — click the field in the browser view first."),
+    );
+    fireEvent.click(screen.getByTitle("Open text input"));
+    fireEvent.change(screen.getByTestId("ime-input"), { target: { value: "你好" } });
+    fireEvent.click(screen.getByTestId("ime-send"));
+    await waitFor(() =>
+      expect(screen.getByText("Click the text field in the browser view first, then send again.")).toBeTruthy(),
+    );
+    errSpy.mockRestore();
+  });
 });

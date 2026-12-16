@@ -343,6 +343,7 @@ export const ZH: Record<string, string> = {
   "Send to page": "发送",
   "Text inserted": "已输入",
   "Could not insert text": "文字发送失败",
+  "Click the text field in the browser view first, then send again.": "请先在浏览器画面里点击输入框，再按发送。",
   "Legacy kernel": "旧版内核",
   "Browser unavailable": "内核不可用",
   "Legacy browser kernel — no license key needed": "旧版浏览器内核，无需许可证密钥",

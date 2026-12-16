@@ -23,6 +23,7 @@ from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 from http.cookies import SimpleCookie
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, unquote_to_bytes, urlparse
 
 import httpx
@@ -1510,29 +1511,124 @@ async def insert_text(profile_id: str, body: InsertTextRequest):
     if not pages:
         raise HTTPException(status_code=409, detail="No open page to type into")
 
-    # Prefer the page that currently holds DOM focus; fall back to the newest.
-    page = pages[-1]
-    for candidate in reversed(pages):
+    # What has DOM focus in this page (including cross-origin iframes)?
+    # Returns {ok, len}; ok=False means no editable field is focused, so typing
+    # would silently do nothing. This is also the best signal for finding the
+    # tab the user is actually interacting with in VNC: Chromium under
+    # automation can report every tab as visible/focused, but only the tab the
+    # user clicked into has a focused editable element.
+    _ACTIVE_INFO_JS = """() => {
+        const el = document.activeElement;
+        if (!el) return { ok: false, len: -1 };
+        const tag = el.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+            if (el.disabled || el.readOnly) return { ok: false, len: -1 };
+            return { ok: true, len: (el.value || '').length };
+        }
+        if (el.isContentEditable) {
+            return { ok: true, len: (el.innerText || el.textContent || '').length };
+        }
+        return { ok: false, len: -1 };
+    }"""
+
+    async def _focus_snapshot(pg: Any) -> tuple[dict[str, Any], Any]:
+        """Return (info, frame) for the first frame with a focused field."""
+        frames = [pg.main_frame]
         try:
-            if await candidate.evaluate("document.hasFocus()"):
-                page = candidate
-                break
+            frames.extend(f for f in pg.frames if f is not pg.main_frame)
         except Exception:
-            break
+            pass
+        for frame in frames:
+            try:
+                info = await frame.evaluate(_ACTIVE_INFO_JS)
+            except Exception:
+                continue
+            if isinstance(info, dict) and info.get("ok") is True:
+                return info, frame
+        return {"ok": False, "len": -1}, pg.main_frame
+
+    async def _score(page: Any) -> int:
+        score = 0
+        info, _ = await _focus_snapshot(page)
+        if info.get("ok") is True:
+            score += 10
+        try:
+            if await page.evaluate("document.visibilityState === 'visible'"):
+                score += 2
+            if await page.evaluate("document.hasFocus()"):
+                score += 1
+        except Exception:
+            pass
+        return score
+
+    scored: list[tuple[int, int, Any]] = []
+    for idx, candidate in enumerate(pages):
+        scored.append((await _score(candidate), idx, candidate))
+    scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    page = scored[0][2]
+
+    before, target_frame = await _focus_snapshot(page)
+    if before.get("ok") is not True:
+        raise HTTPException(
+            status_code=409,
+            detail="No focused input field in the remote page — click the field in the browser view first.",
+        )
 
     cdp = None
+    first_error: Exception | None = None
     try:
         cdp = await context.new_cdp_session(page)
         await cdp.send("Input.insertText", {"text": body.text})
     except Exception as exc:
-        logger.warning("insert-text failed for %s: %s", profile_id, exc)
-        raise HTTPException(status_code=502, detail=f"Could not insert text: {exc}") from exc
+        first_error = exc
+        logger.warning("insert-text: CDP Input.insertText failed for %s: %s", profile_id, exc)
     finally:
         if cdp is not None:
             try:
                 await cdp.detach()
             except Exception:
                 pass
+
+    async def _changed() -> bool:
+        """True if the focused field grew."""
+        after, _ = await _focus_snapshot(page)
+        if after.get("ok") is not True:
+            return False
+        old_len = before.get("len")
+        new_len = after.get("len")
+        if not isinstance(old_len, int) or not isinstance(new_len, int):
+            # Unmeasurable field: trust CDP if it did not error.
+            return first_error is None
+        return new_len != old_len
+
+    changed = await _changed()
+    if not changed:
+        # Fallbacks for stubborn editors (shadow DOM, framework-controlled
+        # inputs): Playwright's insert_text, then execCommand('insertText')
+        # evaluated in the frame that owns the focused field.
+        for label, action in (
+            ("keyboard.insert_text", lambda: page.keyboard.insert_text(body.text)),
+            (
+                "execCommand",
+                lambda: target_frame.evaluate(
+                    "(text) => document.execCommand('insertText', false, text)", body.text
+                ),
+            ),
+        ):
+            try:
+                await action()
+            except Exception as exc:
+                logger.debug("insert-text fallback %s failed: %s", label, exc)
+                continue
+            changed = await _changed()
+            if changed:
+                break
+
+    if not changed:
+        detail = "Text could not be inserted into the focused field."
+        if first_error is not None:
+            detail = f"{detail} ({first_error})"
+        raise HTTPException(status_code=502, detail=detail)
     return {"ok": True}
 
 
