@@ -149,6 +149,9 @@ class ProfileResponse(BaseModel):
     sort_order: int = 0
     tags: list[TagResponse] = Field(default_factory=list)
     status: str = "stopped"
+    # Five-value lifecycle (starting/running/stopping/stopped/error). `status`
+    # above stays the legacy two-value field; see BrowserManager.get_status().
+    state: str = "stopped"
     runtime_mode: RuntimeMode = "docker"
     viewer_mode: ViewerMode = "vnc"
     vnc_ws_port: int | None = None

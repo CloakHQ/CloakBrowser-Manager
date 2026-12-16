@@ -14,6 +14,10 @@ vi.mock("../lib/api", () => ({
     stopProfile: vi.fn(),
     duplicateProfile: vi.fn(),
   },
+  // jsdom has no EventSource: this is the documented "stream unavailable"
+  // path, where the hook must stay usable on the slow poll alone. Individual
+  // tests override it with a fake stream.
+  openProfileStream: vi.fn(() => null),
 }));
 
 import { api } from "../lib/api";
@@ -184,5 +188,64 @@ describe("useProfiles", () => {
     const { result } = renderHook(() => useProfiles());
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe("Network error");
+  });
+
+  describe("lifecycle stream", () => {
+    /** Minimal EventSource stand-in: the hook only uses these four members. */
+    function fakeStream() {
+      return {
+        onopen: null as null | (() => void),
+        onmessage: null as null | ((event: { data: string }) => void),
+        onerror: null as null | (() => void),
+        close: vi.fn(),
+        emit(payload: unknown) {
+          this.onmessage?.({ data: JSON.stringify(payload) });
+        },
+      };
+    }
+
+    it("patches a pushed transition without refetching the list", async () => {
+      const stream = fakeStream();
+      const { openProfileStream } = await import("../lib/api");
+      vi.mocked(openProfileStream).mockReturnValue(stream as unknown as EventSource);
+
+      const { result } = renderHook(() => useProfiles());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(mockApi.listProfiles).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        stream.emit({ type: "profile", id: "abc-123", state: "starting" });
+      });
+
+      expect(result.current.profiles[0].state).toBe("starting");
+      // status stays the legacy field: nothing is serving yet.
+      expect(result.current.profiles[0].status).toBe("stopped");
+      expect(mockApi.listProfiles).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        stream.emit({ type: "profile", id: "abc-123", state: "running" });
+      });
+
+      expect(result.current.profiles[0].state).toBe("running");
+      expect(result.current.profiles[0].status).toBe("running");
+    });
+
+    it("applies the connect-time snapshot to profiles already in the list", async () => {
+      const stream = fakeStream();
+      const { openProfileStream } = await import("../lib/api");
+      vi.mocked(openProfileStream).mockReturnValue(stream as unknown as EventSource);
+
+      const { result } = renderHook(() => useProfiles());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      act(() => {
+        stream.emit({
+          type: "snapshot",
+          profiles: [{ id: "abc-123", state: "stopping" }],
+        });
+      });
+
+      expect(result.current.profiles[0].state).toBe("stopping");
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Lock, PanelLeftClose, PanelLeft, Settings, Power } from "lucide-react";
 import { useProfiles } from "./hooks/useProfiles";
-import { api, ApiError, setOnUnauthorized, type ProfileCreateData, type SystemStatus, type UpdateInfo, type LaunchDenial, type RuntimeConfig } from "./lib/api";
+import { api, ApiError, profileState, setOnUnauthorized, type ProfileCreateData, type SystemStatus, type UpdateInfo, type LaunchDenial, type RuntimeConfig } from "./lib/api";
 import { ProfileList } from "./components/ProfileList";
 import { ProfileForm } from "./components/ProfileForm";
 import { ProfileViewer } from "./components/ProfileViewer";
@@ -314,7 +314,7 @@ function AppContent({ authRequired, onLogout }: AppContentProps) {
             </button>
             {selected && (
               <div className="flex items-center gap-2">
-                <StatusIndicator status={selected.status} size="md" />
+                <StatusIndicator status={profileState(selected)} size="md" />
                 <span className="text-sm font-medium">{selected.name}</span>
               </div>
             )}
@@ -338,7 +338,7 @@ function AppContent({ authRequired, onLogout }: AppContentProps) {
             {selected && (
               <LaunchButton
                 key={selected.id}
-                status={selected.status}
+                state={profileState(selected)}
                 onLaunch={handleLaunch}
                 onStop={handleStop}
               />

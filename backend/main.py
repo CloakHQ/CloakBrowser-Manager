@@ -23,11 +23,11 @@ from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.parse import unquote_to_bytes, urlparse
+from urllib.parse import parse_qsl, unquote_to_bytes, urlparse
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import starlette.requests
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -143,6 +143,12 @@ RELEASE_CHANNEL: str | None = _resolve_setting(
 # Paths that bypass authentication even when AUTH_TOKEN is set
 _AUTH_EXEMPT = frozenset({"/api/auth/status", "/api/auth/login", "/api/health"})
 
+# Lifecycle transitions pushed to the browser over SSE. Kept next to the auth
+# list because the endpoint is the one place that accepts a `?token=` (an
+# EventSource cannot send an Authorization header).
+SSE_PATH = "/api/events"
+SSE_KEEPALIVE_SECONDS = 15
+
 
 def _check_auth(scope: Scope) -> bool:
     """Check if the request has a valid auth token (header or cookie)."""
@@ -169,6 +175,15 @@ def _check_auth(scope: Scope) -> bool:
                 if cookie_val and hmac.compare_digest(cookie_val, AUTH_TOKEN):
                     return True
             break
+
+    # EventSource cannot set an Authorization header. Accept the token as a
+    # query parameter, but ONLY on the event stream path: everywhere else a
+    # token in the URL would end up in proxy logs, browser history and Referer
+    # headers.
+    if scope.get("path") == SSE_PATH:
+        for key, value in parse_qsl(scope.get("query_string", b"").decode("latin-1")):
+            if key == "token" and value and hmac.compare_digest(value, AUTH_TOKEN):
+                return True
 
     return False
 
@@ -669,6 +684,65 @@ def _profile_response(profile: dict) -> ProfileResponse:
 @app.get("/api/profiles", response_model=list[ProfileResponse])
 async def list_profiles():
     return [_profile_response(profile) for profile in db.list_profiles()]
+
+
+def _sse_frame(event: dict) -> str:
+    """One SSE frame. Compact JSON: a frame must never contain a newline."""
+    return f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
+
+
+@app.get(SSE_PATH)
+async def profile_events():
+    """Push profile lifecycle transitions instead of making the UI poll.
+
+    Frames:
+      * ``{"type":"snapshot","profiles":[{"id","state"},…]}`` on connect, so a
+        client that subscribes late converges without a second round trip to
+        ``/api/profiles``.
+      * ``{"type":"profile","id":…,"state":…}`` on every transition. The state
+        is one of starting / running / stopping / stopped / error — see
+        backend/lifecycle.py for why those five exist.
+      * ``: ping`` every ``SSE_KEEPALIVE_SECONDS``. Keeps idle-connection
+        reapers and proxies from dropping a healthy stream, and gives the
+        client an explicit liveness signal.
+
+    Events are snapshots, not deltas, so a client that misses one (throttled
+    tab, reconnect) is corrected by the next.
+    """
+    queue = browser_mgr.events.subscribe()
+
+    async def stream():
+        try:
+            yield _sse_frame(
+                {
+                    "type": "snapshot",
+                    "profiles": [
+                        {"id": profile["id"], "state": browser_mgr.current_state(profile["id"])}
+                        for profile in db.list_profiles()
+                    ],
+                }
+            )
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=SSE_KEEPALIVE_SECONDS)
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+                    continue
+                yield _sse_frame(event)
+        finally:
+            # Runs on client disconnect, server shutdown, or a write error.
+            browser_mgr.events.unsubscribe(queue)
+            logger.debug("SSE client gone, %d subscriber(s) left", browser_mgr.events.subscriber_count)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",  # nginx must not buffer a stream
+            "Connection": "keep-alive",
+        },
+    )
 
 
 @app.post("/api/profiles/test-proxy", response_model=ProxyTestResponse)

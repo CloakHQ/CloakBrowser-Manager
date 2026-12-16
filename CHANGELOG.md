@@ -4,6 +4,16 @@ All notable changes to CloakBrowser Manager are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **A profile now reports what it is actually doing: `starting`, `running`, `stopping`, `stopped` or `error`.** The API used to expose only `running`/`stopped`, so the 10-30s a launch spends fetching the binary, starting Xvnc and waiting for the CDP handshake was invisible: reloading the page mid-launch showed "stopped" and offered Launch again, and a browser that died on a license denial looked exactly like one the user had stopped. `BrowserManager` already tracked all three occupancy states internally (`_launching`, `running`, `_stopping`) — this only surfaces them. `status` keeps its old two-value meaning for compatibility.
+- **`GET /api/events`, a server-sent event stream of lifecycle transitions.** The UI no longer polls the whole profile list every 3 seconds. It gets a `snapshot` on connect (so a late subscriber converges in one round trip) and one `profile` event per transition, with a `: ping` keepalive every 15s. Events are state snapshots rather than deltas, so a client that misses one is corrected by the next. Requires no changes for cookie-authenticated browsers; non-cookie clients may pass `?token=` **on this path only**, because an `EventSource` cannot send an `Authorization` header.
+- **The launch button survives a page reload.** It is now derived from the server's state, so a reload mid-launch shows "Starting…" instead of a clickable Launch.
+
+### Changed
+- **The profile list falls back gracefully.** If the stream cannot be established (proxy buffers SSE, no `EventSource` in the embedded webview, repeated 401), the hook reconnects with backoff and keeps a 60-second safety poll instead of the old 3-second one.
+
 ## [0.3.0] - 2026-12-04
 
 ### Security

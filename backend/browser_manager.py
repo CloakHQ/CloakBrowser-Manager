@@ -22,6 +22,15 @@ from cloakbrowser.license import (
 )
 
 from . import downloads
+from .lifecycle import (
+    ERROR,
+    RUNNING,
+    STARTING,
+    STOPPED,
+    STOPPING,
+    EventBus,
+    state_event,
+)
 from .runtime import RuntimeConfig, resolve_runtime
 from .vnc_manager import VNCManager
 
@@ -293,6 +302,9 @@ class BrowserManager:
         self._lock = asyncio.Lock()
         self._cdp_ports: set[int] = set()
         self._auto_launch_task: asyncio.Task | None = None
+        # Lifecycle transitions for SSE subscribers (see backend/lifecycle.py).
+        # Publishing is best-effort: a bus failure must never break a launch.
+        self.events = EventBus()
 
     def resolve_binary_status(self) -> None:
         """Resolve the license tier + binary version and pre-download the binary.
@@ -383,6 +395,12 @@ class BrowserManager:
             # Fresh attempt — drop any stale denial from a previous launch so the
             # status poll doesn't keep showing an old "out of seats" message.
             self._last_errors.pop(profile_id, None)
+
+        # Announce the attempt before the slow work starts (Xvnc, binary, CDP
+        # handshake). Without this the API has nothing to report for the 10-30s
+        # a launch actually takes, which is what made a mid-launch reload look
+        # like "stopped".
+        self._emit_state(profile_id, STARTING)
 
         display: int | None = None
         ws_port: int | None = None
@@ -565,6 +583,10 @@ class BrowserManager:
             async with self._lock:
                 self.running[profile_id] = running
                 self._launching.discard(profile_id)
+
+            # Handshake (CDP readiness) already succeeded, so this is a real
+            # "the browser is up", not a "we sent the spawn command".
+            self._emit_state(profile_id, RUNNING)
 
             # Periodically snapshot the page so the edit view (and the native
             # running view) can show the last frame. Runs even when the browser
@@ -774,6 +796,9 @@ class BrowserManager:
     def _reserve_stopping(self, profile_id: str) -> None:
         """Mark a context-close in progress for the profile (counted)."""
         self._stopping[profile_id] = self._stopping.get(profile_id, 0) + 1
+        # First reservation only — a nested cleanup is still the same transition.
+        if self._stopping[profile_id] == 1:
+            self._emit_state(profile_id, STOPPING)
 
     def _release_stopping(self, profile_id: str) -> None:
         """Release ONE close reservation; the profile stays active while others remain."""
@@ -782,6 +807,37 @@ class BrowserManager:
             self._stopping[profile_id] = left
         else:
             self._stopping.pop(profile_id, None)
+            # Terminal state: "error" if the close left a denial/crash reason
+            # behind, otherwise a clean "stopped". Publishing the distinction
+            # here means the UI never has to guess why the browser vanished.
+            self._emit_state(
+                profile_id,
+                ERROR if self._last_errors.get(profile_id) else STOPPED,
+            )
+
+    def _emit_state(self, profile_id: str, state: str) -> None:
+        """Publish one lifecycle transition. Best-effort: never raises."""
+        try:
+            self.events.publish(state_event(profile_id, state))
+        except Exception:  # pragma: no cover - defensive; publish is pure put_nowait
+            logger.debug("Lifecycle publish failed for %s -> %s", profile_id, state)
+
+    def current_state(self, profile_id: str) -> str:
+        """Resolve a profile's state from the occupancy sets, not a stored flag.
+
+        Deriving it keeps a single source of truth: every set below is already
+        maintained under ``self._lock`` by the operation that owns it, so there
+        is no second variable that can drift out of sync.
+        """
+        if profile_id in self.running:
+            return RUNNING
+        if profile_id in self._launching:
+            return STARTING
+        if profile_id in self._stopping:
+            return STOPPING
+        if self._last_errors.get(profile_id):
+            return ERROR
+        return STOPPED
 
     def is_active(self, profile_id: str) -> bool:
         """True while a browser owns the profile dir: launching, running or still
@@ -824,11 +880,18 @@ class BrowserManager:
             self._held.discard(profile_id)
 
     def get_status(self, profile_id: str) -> dict[str, Any]:
-        """Get running status and viewer capabilities for a profile."""
+        """Get the lifecycle state plus viewer capabilities for a profile.
+
+        ``state`` is the five-value lifecycle (starting / running / stopping /
+        stopped / error). ``status`` is kept for backward compatibility with
+        older frontends and the CDP docs: it stays the two-value field, true
+        only while the browser is actually up and serving.
+        """
         running = self.running.get(profile_id)
-        state = "running" if running else "stopped"
+        state = self.current_state(profile_id)
         status = {
-            "status": state,
+            "status": RUNNING if state == RUNNING else STOPPED,
+            "state": state,
             "runtime_mode": self.runtime.runtime_mode,
             "viewer_mode": self.runtime.viewer_mode,
             "vnc_ws_port": running.ws_port if running else None,

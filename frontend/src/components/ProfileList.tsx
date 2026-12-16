@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Profile } from "../lib/api";
+import { profileState, type Profile } from "../lib/api";
 import { StatusIndicator } from "./StatusIndicator";
 
 interface ProfileListProps {
@@ -98,7 +98,7 @@ function SortableProfileRow({ profile, selected, draggable, onSelect }: RowProps
       }`}
     >
       <div className="flex items-center gap-2">
-        <StatusIndicator status={profile.status} />
+        <StatusIndicator status={profileState(profile)} />
         <span className="text-sm font-medium truncate">{profile.name}</span>
       </div>
       {(profile.tags.length > 0 || profile.notes) && (
