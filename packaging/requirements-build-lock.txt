@@ -12,11 +12,11 @@ packaging==26.4
     #   pyinstaller-hooks-contrib
 pefile==2024.8.26 ; sys_platform == 'win32'
     # via pyinstaller
-pip==26.3
+pip==26.3.1
     # via -r packaging/requirements-build.txt
 pyinstaller==6.22.3
     # via -r packaging/requirements-build.txt
-pyinstaller-hooks-contrib==2026.10
+pyinstaller-hooks-contrib==2026.11
     # via pyinstaller
 pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
     # via pyinstaller
